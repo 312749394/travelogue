@@ -141,12 +141,16 @@ class AppRuntime extends ChangeNotifier {
       }));
     };
     const temporaryLocationMessage = '定位暂时不可用，正在自动重试';
-    collector.onTemporaryError = (_) {
-      runtime.lastError = temporaryLocationMessage;
+    const watchdogMessage = '定位信号中断超过10分钟，正在自动恢复';
+    collector.onTemporaryError = (error) {
+      runtime.lastError = error is WatchdogTimeoutError
+          ? watchdogMessage
+          : temporaryLocationMessage;
       runtime.refresh();
     };
     collector.onRecovered = () {
-      if (runtime.lastError == temporaryLocationMessage) {
+      if (runtime.lastError == temporaryLocationMessage ||
+          runtime.lastError == watchdogMessage) {
         runtime.lastError = null;
       }
       runtime.refresh();
@@ -188,7 +192,7 @@ class AppRuntime extends ChangeNotifier {
 
   Future<void> _ingestPosition(String token, Position position) async {
     final sequence = _positionSequence++;
-    await m1.trackIngest.appendBatch(
+    final ack = await m1.trackIngest.appendBatch(
       token,
       [
         TrackObservation(
@@ -204,6 +208,17 @@ class AppRuntime extends ChangeNotifier {
       ],
       'geo-${position.timestamp.microsecondsSinceEpoch}-$sequence',
     );
+    // 入库确认不可丢弃:batchError 表示整批未落盘(unknown_session/session_closed)。
+    // 必须抛为可见错误,绝不能让上游误以为已存储(否则采样器会 markStored,
+    // 定位点被静默丢弃——2026-09-28 零定位点故障的疑似诱因之一)。
+    if (ack.batchError != null) {
+      throw StateError('定位入库失败(${ack.batchError}):该定位点未保存');
+    }
+    if (ack.accepted == 0 && ack.rejected.isNotEmpty) {
+      throw StateError(
+        '定位点被拒收(${ack.rejected.map((r) => r.reason).join(',')}):未保存',
+      );
+    }
   }
 
   CommandContext _context(String operation, {int? expectedRevision}) =>

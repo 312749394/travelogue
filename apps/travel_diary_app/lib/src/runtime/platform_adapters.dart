@@ -36,17 +36,32 @@ typedef PositionSink = Future<void> Function(String token, Position position);
 typedef PositionStreamFactory = Stream<Position> Function(
     LocationSettings settings);
 
+/// 看门狗超时错误:录制中,但定位流长时间无回调也无错误,疑似原生侧静默死亡。
+/// 由 [FlutterNativeCollector] 的看门狗定时器合成,复用已有的退避重订阅链路。
+class WatchdogTimeoutError extends StateError {
+  WatchdogTimeoutError()
+      : super('watchdog: recording with no position callback for 10 minutes');
+}
+
 /// Keeps Android's foreground location service, but requests sparse fixes and
 /// stores only a representative point for nearby fixes. Transient stream
 /// errors reconnect without changing the user's recording state.
 class FlutterNativeCollector implements NativeCollector {
   static const _retrySeconds = [5, 10, 20, 40, 60];
 
+  /// 看门狗:录制中超过该时长无定位回调且无错误时,判定流已静默死亡并重订阅。
+  /// 取 2 倍采样间隔(默认 5 分钟),避免把正常的采样间隔误判为故障。
+  static const _watchdogCheckInterval = Duration(minutes: 1);
+  static const _watchdogSilenceLimit = Duration(minutes: 10);
+
   final PositionStreamFactory _positionStream;
   final Duration Function(int attempt) _retryDelay;
   final Map<String, CollectorNativeStatus> _statuses = {};
   StreamSubscription<Position>? _subscription;
   Timer? _retryTimer;
+  Timer? _watchdogTimer;
+  DateTime? _lastPositionAt;
+  bool _watchdogFired = false;
   Future<void> _pendingDelivery = Future<void>.value();
   SparseLocationSampler _sampler = SparseLocationSampler();
   PositionSink? onPosition;
@@ -101,6 +116,7 @@ class FlutterNativeCollector implements NativeCollector {
         mergeRadiusM: config.distanceFilterM ?? 30,
       );
       _subscribe(_settings(config), token);
+      _startWatchdog(token);
       _statuses[operationId] = CollectorNativeStatus(
         operationId: operationId,
         nativeSessionToken: token,
@@ -123,6 +139,7 @@ class FlutterNativeCollector implements NativeCollector {
     }
     _retryTimer?.cancel();
     _retryTimer = null;
+    _stopWatchdog();
     _generation++;
     await _subscription?.cancel();
     _subscription = null;
@@ -141,6 +158,7 @@ class FlutterNativeCollector implements NativeCollector {
       _sampler.reset();
       _retryAttempt = 0;
       _subscribe(_settings(_activeConfig!), nativeSessionToken);
+      _startWatchdog(nativeSessionToken);
       _updateStatus(running: true, paused: false);
       return const CollectorOpConfirmed();
     } catch (error) {
@@ -156,6 +174,7 @@ class FlutterNativeCollector implements NativeCollector {
     if (_activeToken == nativeSessionToken) {
       _retryTimer?.cancel();
       _retryTimer = null;
+      _stopWatchdog();
       _generation++;
       await _subscription?.cancel();
       _subscription = null;
@@ -200,8 +219,12 @@ class FlutterNativeCollector implements NativeCollector {
     _subscription = _positionStream(settings).listen(
       (position) {
         if (_activeToken != token || generation != _generation) return;
+        _lastPositionAt = DateTime.now();
+        _watchdogFired = false;
+        // 投递链自愈:单次投递失败不得污染整条链,否则后续所有定位点会被静默丢弃。
         _pendingDelivery = _pendingDelivery.then(
           (_) => _deliver(token, generation, position),
+          onError: (_) {},
         );
       },
       onError: (Object error) {
@@ -215,6 +238,33 @@ class FlutterNativeCollector implements NativeCollector {
         ));
       },
     );
+  }
+
+  /// 启动看门狗:每分钟检查一次,录制中超过 [_watchdogSilenceLimit]
+  /// 无定位回调且无错误时,判定定位流已静默死亡,走已有退避链路重订阅。
+  void _startWatchdog(String token) {
+    _stopWatchdog();
+    _lastPositionAt = DateTime.now();
+    _watchdogFired = false;
+    _watchdogTimer = Timer.periodic(_watchdogCheckInterval, (_) {
+      if (_activeToken != token || _activeConfig == null) return;
+      if (_retryTimer != null) return; // 已在退避重试中,不重复触发
+      if (_watchdogFired) return;
+      final last = _lastPositionAt;
+      if (last == null) return;
+      if (DateTime.now().difference(last) >= _watchdogSilenceLimit) {
+        _watchdogFired = true;
+        unawaited(
+            _handleStreamFailure(token, _generation, WatchdogTimeoutError()));
+      }
+    });
+  }
+
+  void _stopWatchdog() {
+    _watchdogTimer?.cancel();
+    _watchdogTimer = null;
+    _lastPositionAt = null;
+    _watchdogFired = false;
   }
 
   Future<void> _handleStreamFailure(
@@ -247,6 +297,9 @@ class FlutterNativeCollector implements NativeCollector {
       if (_activeToken != token || _activeConfig == null) return;
       try {
         _subscribe(_settings(_activeConfig!), token);
+        // 重订阅后看门狗重新计时,给新订阅一个完整的静默窗口。
+        _lastPositionAt = DateTime.now();
+        _watchdogFired = false;
       } catch (retryError) {
         unawaited(_handleStreamFailure(token, _generation, retryError));
       }
@@ -258,30 +311,42 @@ class FlutterNativeCollector implements NativeCollector {
     int generation,
     Position position,
   ) async {
-    if (_activeToken != token || generation != _generation) return;
-    if (_retryAttempt > 0) {
-      _retryAttempt = 0;
-      onRecovered?.call();
-    }
-    if (!_sampler.shouldStore(
-      position.timestamp,
-      position.latitude,
-      position.longitude,
-    )) {
-      return;
-    }
-    final sink = onPosition;
-    if (sink == null) return;
     try {
-      await sink(token, position);
-      _sampler.markStored(
+      if (_activeToken != token || generation != _generation) return;
+      if (_retryAttempt > 0) {
+        _retryAttempt = 0;
+        _safeNotify(() => onRecovered?.call());
+      }
+      if (!_sampler.shouldStore(
         position.timestamp,
         position.latitude,
         position.longitude,
-      );
-    } catch (error) {
-      onError?.call(error);
+      )) {
+        return;
+      }
+      final sink = onPosition;
+      if (sink == null) return;
+      try {
+        await sink(token, position);
+        _sampler.markStored(
+          position.timestamp,
+          position.latitude,
+          position.longitude,
+        );
+      } catch (error) {
+        _safeNotify(() => onError?.call(error));
+      }
+    } catch (_) {
+      // _deliver 绝不向外抛异常,见 _safeNotify 说明。
     }
+  }
+
+  /// 观察者回调一律吞异常:任何逃逸都会污染 _pendingDelivery 整条链,
+  /// 导致后续所有定位点被静默丢弃(2026-09-28 零定位点故障的疑似诱因之一)。
+  void _safeNotify(void Function() notify) {
+    try {
+      notify();
+    } catch (_) {}
   }
 
   void _updateStatus({required bool running, required bool paused}) {
@@ -298,6 +363,7 @@ class FlutterNativeCollector implements NativeCollector {
   Future<void> dispose() async {
     _retryTimer?.cancel();
     _retryTimer = null;
+    _stopWatchdog();
     _generation++;
     await _subscription?.cancel();
     _subscription = null;

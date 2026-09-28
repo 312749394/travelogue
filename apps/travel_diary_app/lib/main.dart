@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'src/app.dart';
+import 'src/runtime/app_runtime.dart';
+import 'src/runtime/app_scope.dart';
+import 'src/theme/app_theme.dart';
+import 'src/widgets/launch_status.dart';
+import 'src/widgets/map_startup_gate.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+  SystemChrome.setSystemUIOverlayStyle(
+    SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarColor: dark ? AppColors.darkCanvas : AppColors.canvas,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
+    ),
+  );
+  runApp(const MapStartupGate(child: _BootstrapApp()));
+}
+
+class _BootstrapApp extends StatefulWidget {
+  const _BootstrapApp();
+
+  @override
+  State<_BootstrapApp> createState() => _BootstrapAppState();
+}
+
+class _BootstrapAppState extends State<_BootstrapApp> {
+  late final Future<AppRuntime> _runtime = AppRuntime.bootstrap();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppRuntime>(
+      future: _runtime,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) {
+          return AppScope(
+            runtime: snapshot.data!,
+            child: const TravelDiaryApp(),
+          );
+        }
+        if (snapshot.hasError) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: ThemeMode.system,
+            home: Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Text('应用启动失败\n${snapshot.error}'),
+                ),
+              ),
+            ),
+          );
+        }
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.system,
+          home: const LaunchStatus(message: '正在准备旅行记录'),
+        );
+      },
+    );
+  }
+}

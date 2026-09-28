@@ -1,0 +1,20 @@
+name: td_m3_media
+description: M3 媒体与匹配:MediaAsset、托管副本、照片匹配候选与决定。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  td_core:
+    path: ../td_core
+  td_m1_recording:
+    path: ../td_m1_recording
+  td_m2_track:
+    path: ../td_m2_track
+  crypto: ^3.0.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

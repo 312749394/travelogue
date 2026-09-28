@@ -1,0 +1,39 @@
+name: travel_diary_app
+description: 本地优先的旅行日记安卓应用。
+version: 0.1.0+1
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^13.1.0
+  geolocator: ^14.0.3
+  path_provider: ^2.1.6
+  photo_manager: ^3.12.0
+  share_plus: ^13.3.0
+  sqlite3_flutter_libs: ^0.5.42
+  td_core:
+    path: ../../packages/td_core
+  td_m1_recording:
+    path: ../../packages/td_m1_recording
+  td_m2_track:
+    path: ../../packages/td_m2_track
+  td_m3_media:
+    path: ../../packages/td_m3_media
+  td_m4_journal:
+    path: ../../packages/td_m4_journal
+  td_m5_map:
+    path: ../../packages/td_m5_map
+  td_m6_data:
+    path: ../../packages/td_m6_data
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

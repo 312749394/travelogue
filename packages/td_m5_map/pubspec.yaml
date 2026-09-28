@@ -1,0 +1,23 @@
+name: td_m5_map
+description: M5 地图与回顾:Place、地图聚合、统计口径、回顾与展示导出(长图/GPX)。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  td_core:
+    path: ../td_core
+  td_m1_recording:
+    path: ../td_m1_recording
+  td_m2_track:
+    path: ../td_m2_track
+  td_m3_media:
+    path: ../td_m3_media
+  td_m4_journal:
+    path: ../td_m4_journal
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

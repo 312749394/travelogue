@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:travel_diary_app/src/app.dart';
+import 'package:travel_diary_app/src/runtime/app_runtime.dart';
+import 'package:travel_diary_app/src/runtime/app_scope.dart';
+
+void main() {
+  testWidgets('关闭创建旅行弹窗后页面保持正常', (tester) async {
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-sheet-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      await tester.pumpWidget(
+        AppScope(runtime: runtime, child: const TravelDiaryApp()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('新建旅行'));
+      await tester.pumpAndSettle();
+      expect(find.text('开始一次旅行'), findsOneWidget);
+
+      await tester.tapAt(const Offset(20, 100));
+      await tester.pumpAndSettle();
+      expect(find.text('开始一次旅行'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  testWidgets('创建旅行弹窗可提交输入的名称', (tester) async {
+    await tester.pumpWidget(const TravelDiaryApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('新建旅行'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '周末散步');
+    await tester.tap(find.text('开始记录'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('开始一次旅行'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('真实数据可从旅行列表进入时间线并保存足迹', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('travel-diary-app-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      await runtime.createTrip('杭州慢游', startRecording: false);
+      await tester.pumpWidget(
+        AppScope(runtime: runtime, child: const TravelDiaryApp()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('杭州慢游'), findsOneWidget);
+      expect(find.text('新建旅行'), findsOneWidget);
+      expect(find.text('导入已有轨迹'), findsNothing);
+      expect(find.byTooltip('创建旅行'), findsNothing);
+      await tester.tap(find.text('杭州慢游'));
+      await tester.pumpAndSettle();
+      expect(find.text('时间线'), findsNothing);
+      expect(find.text('地图'), findsNothing);
+      expect(find.text('还没有足迹'), findsOneWidget);
+
+      await runtime.createStep(title: '西湖', body: '沿湖散步');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('西湖'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('西湖'), findsOneWidget);
+      expect(find.text('沿湖散步'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  testWidgets('整理页在没有待办时显示真实空状态', (tester) async {
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-review-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      await runtime.createTrip('海边旅行', startRecording: false);
+      await tester.pumpWidget(
+        AppScope(runtime: runtime, child: const TravelDiaryApp()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('海边旅行'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('整理 0'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('都整理好了'), findsOneWidget);
+      expect(find.textContaining('稍后整理也可以'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  test('旅行和足迹可生成并校验完整备份', () async {
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-backup-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      await runtime.createTrip('测试旅行', startRecording: false);
+      await runtime.createStep(title: '第一站', body: '故事');
+
+      final path = await runtime.createBackup();
+      final validation = runtime.m6.backupQuery.validate(path);
+      expect(File(path).existsSync(), isTrue);
+      expect(validation.valid, isTrue);
+      expect(validation.complete, isTrue);
+    } finally {
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+}

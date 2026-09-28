@@ -1,0 +1,11 @@
+{
+  "name": "旅行日记",
+  "short_name": "旅行",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F7F7F4",
+  "theme_color": "#176B43",
+  "description": "本地优先的旅行日记",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

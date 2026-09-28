@@ -1,0 +1,516 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:photo_manager/photo_manager.dart';
+import 'package:td_core/td_core.dart';
+import 'package:td_m1_recording/td_m1_recording.dart';
+import 'package:td_m3_media/td_m3_media.dart';
+
+import 'location_sampling.dart';
+
+class FlutterLocationAdapter implements LocationAdapter {
+  @override
+  Future<LocationPermissionStatus> permissionStatus() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return LocationPermissionStatus.restricted;
+    }
+    var value = await Geolocator.checkPermission();
+    if (value == LocationPermission.denied) {
+      value = await Geolocator.requestPermission();
+    }
+    return switch (value) {
+      LocationPermission.always ||
+      LocationPermission.whileInUse =>
+        LocationPermissionStatus.granted,
+      LocationPermission.denied => LocationPermissionStatus.denied,
+      LocationPermission.deniedForever ||
+      LocationPermission.unableToDetermine =>
+        LocationPermissionStatus.restricted,
+    };
+  }
+}
+
+typedef PositionSink = Future<void> Function(String token, Position position);
+typedef PositionStreamFactory = Stream<Position> Function(
+    LocationSettings settings);
+
+/// Keeps Android's foreground location service, but requests sparse fixes and
+/// stores only a representative point for nearby fixes. Transient stream
+/// errors reconnect without changing the user's recording state.
+class FlutterNativeCollector implements NativeCollector {
+  static const _retrySeconds = [5, 10, 20, 40, 60];
+
+  final PositionStreamFactory _positionStream;
+  final Duration Function(int attempt) _retryDelay;
+  final Map<String, CollectorNativeStatus> _statuses = {};
+  StreamSubscription<Position>? _subscription;
+  Timer? _retryTimer;
+  Future<void> _pendingDelivery = Future<void>.value();
+  SparseLocationSampler _sampler = SparseLocationSampler();
+  PositionSink? onPosition;
+  void Function(Object error)? onTemporaryError;
+  void Function()? onRecovered;
+  void Function(Object error)? onError;
+  String? _activeOperationId;
+  String? _activeToken;
+  CollectorConfig? _activeConfig;
+  int _generation = 0;
+  int _retryAttempt = 0;
+
+  FlutterNativeCollector({
+    PositionStreamFactory? positionStream,
+    Duration Function(int attempt)? retryDelay,
+  })  : _positionStream = positionStream ??
+            ((settings) => Geolocator.getPositionStream(
+                  locationSettings: settings,
+                )),
+        _retryDelay = retryDelay ??
+            ((attempt) => Duration(
+                  seconds: _retrySeconds[attempt <= 1
+                      ? 0
+                      : (attempt >= _retrySeconds.length
+                          ? _retrySeconds.length - 1
+                          : attempt - 1)],
+                ));
+
+  @override
+  Future<CollectorStartOutcome> start(
+    String operationId,
+    CollectorConfig config,
+  ) async {
+    final existing = _statuses[operationId];
+    if (existing != null && existing.nativeSessionToken != null) {
+      return CollectorStarted(existing.nativeSessionToken!);
+    }
+    try {
+      final token = 'geo-$operationId';
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _generation++;
+      await _subscription?.cancel();
+      await _pendingDelivery;
+      _subscription = null;
+      _activeOperationId = operationId;
+      _activeToken = token;
+      _activeConfig = config;
+      _retryAttempt = 0;
+      _sampler = SparseLocationSampler(
+        minimumInterval: Duration(milliseconds: config.intervalMs ?? 300000),
+        mergeRadiusM: config.distanceFilterM ?? 30,
+      );
+      _subscribe(_settings(config), token);
+      _statuses[operationId] = CollectorNativeStatus(
+        operationId: operationId,
+        nativeSessionToken: token,
+        running: true,
+        paused: false,
+      );
+      return CollectorStarted(token);
+    } catch (error) {
+      _activeOperationId = null;
+      _activeToken = null;
+      _activeConfig = null;
+      return CollectorStartRejected(error.toString());
+    }
+  }
+
+  @override
+  Future<CollectorOpOutcome> pause(String nativeSessionToken) async {
+    if (_activeToken != nativeSessionToken || _activeConfig == null) {
+      return const CollectorOpFailed('session_not_found');
+    }
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _generation++;
+    await _subscription?.cancel();
+    _subscription = null;
+    await _pendingDelivery;
+    _sampler.reset();
+    _updateStatus(running: false, paused: true);
+    return const CollectorOpConfirmed();
+  }
+
+  @override
+  Future<CollectorOpOutcome> resume(String nativeSessionToken) async {
+    if (_activeToken != nativeSessionToken || _activeConfig == null) {
+      return const CollectorOpFailed('session_not_found');
+    }
+    try {
+      _sampler.reset();
+      _retryAttempt = 0;
+      _subscribe(_settings(_activeConfig!), nativeSessionToken);
+      _updateStatus(running: true, paused: false);
+      return const CollectorOpConfirmed();
+    } catch (error) {
+      return CollectorOpFailed(error.toString());
+    }
+  }
+
+  @override
+  Future<CollectorOpOutcome> stop(
+    String nativeSessionToken,
+    String operationId,
+  ) async {
+    if (_activeToken == nativeSessionToken) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _generation++;
+      await _subscription?.cancel();
+      _subscription = null;
+      await _pendingDelivery;
+      _activeToken = null;
+      _activeOperationId = null;
+      _activeConfig = null;
+      _sampler.reset();
+    }
+    _statuses.remove(operationId);
+    return const CollectorOpConfirmed();
+  }
+
+  @override
+  CollectorNativeStatus? statusOf(String operationId) => _statuses[operationId];
+
+  LocationSettings _settings(CollectorConfig config) {
+    final interval = Duration(milliseconds: config.intervalMs ?? 300000);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.medium,
+        // Keep stationary updates available; the sampler performs the merge.
+        distanceFilter: 0,
+        intervalDuration: interval,
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: '旅行记录中',
+          notificationText: '约每五分钟记录一次位置',
+          notificationChannelName: '旅行位置记录',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.medium,
+      distanceFilter: 0,
+    );
+  }
+
+  void _subscribe(LocationSettings settings, String token) {
+    final generation = ++_generation;
+    _subscription = _positionStream(settings).listen(
+      (position) {
+        if (_activeToken != token || generation != _generation) return;
+        _pendingDelivery = _pendingDelivery.then(
+          (_) => _deliver(token, generation, position),
+        );
+      },
+      onError: (Object error) {
+        unawaited(_handleStreamFailure(token, generation, error));
+      },
+      onDone: () {
+        unawaited(_handleStreamFailure(
+          token,
+          generation,
+          StateError('定位流意外结束'),
+        ));
+      },
+    );
+  }
+
+  Future<void> _handleStreamFailure(
+    String token,
+    int generation,
+    Object error,
+  ) async {
+    if (_activeToken != token || generation != _generation) return;
+    final retryGeneration = ++_generation;
+    final old = _subscription;
+    _subscription = null;
+    await old?.cancel();
+    if (_activeToken != token || _generation != retryGeneration) return;
+    if (error is PermissionDeniedException ||
+        error is LocationServiceDisabledException ||
+        error is InvalidPermissionException ||
+        error is PermissionDefinitionsNotFoundException) {
+      final operationId = _activeOperationId;
+      if (operationId != null) _statuses.remove(operationId);
+      _activeOperationId = null;
+      _activeToken = null;
+      _activeConfig = null;
+      onError?.call(error);
+      return;
+    }
+    onTemporaryError?.call(error);
+    _retryAttempt++;
+    _retryTimer = Timer(_retryDelay(_retryAttempt), () {
+      _retryTimer = null;
+      if (_activeToken != token || _activeConfig == null) return;
+      try {
+        _subscribe(_settings(_activeConfig!), token);
+      } catch (retryError) {
+        unawaited(_handleStreamFailure(token, _generation, retryError));
+      }
+    });
+  }
+
+  Future<void> _deliver(
+    String token,
+    int generation,
+    Position position,
+  ) async {
+    if (_activeToken != token || generation != _generation) return;
+    if (_retryAttempt > 0) {
+      _retryAttempt = 0;
+      onRecovered?.call();
+    }
+    if (!_sampler.shouldStore(
+      position.timestamp,
+      position.latitude,
+      position.longitude,
+    )) {
+      return;
+    }
+    final sink = onPosition;
+    if (sink == null) return;
+    try {
+      await sink(token, position);
+      _sampler.markStored(
+        position.timestamp,
+        position.latitude,
+        position.longitude,
+      );
+    } catch (error) {
+      onError?.call(error);
+    }
+  }
+
+  void _updateStatus({required bool running, required bool paused}) {
+    final operationId = _activeOperationId;
+    if (operationId == null) return;
+    _statuses[operationId] = CollectorNativeStatus(
+      operationId: operationId,
+      nativeSessionToken: _activeToken,
+      running: running,
+      paused: paused,
+    );
+  }
+
+  Future<void> dispose() async {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _generation++;
+    await _subscription?.cancel();
+    _subscription = null;
+    await _pendingDelivery;
+    _statuses.clear();
+    _activeOperationId = null;
+    _activeToken = null;
+    _activeConfig = null;
+  }
+}
+
+class FlutterFileAdapter implements FileAdapter {
+  @override
+  Future<List<int>> readAsBytes(String fileRef) => File(fileRef).readAsBytes();
+}
+
+/// Bridges photo_manager's asynchronous platform API to M3's synchronous
+/// scan boundary one page at a time, without retaining all original photos.
+class FlutterPhotoSource implements PhotoSourceAdapter, PhotoThumbnailSource {
+  MediaCapabilities _capabilities = const MediaCapabilities(
+    scope: AlbumScope.none,
+    canReadLocation: false,
+    canReselect: true,
+  );
+  final Map<String, PhotoAssetMeta> _metadata = {};
+  final Map<String, PhotoAssetMeta> _knownMetadata = {};
+  final Map<String, List<int>> _bytes = {};
+  final Map<String, List<int>> _thumbnails = {};
+  final Map<String, AssetEntity> _entities = {};
+
+  Future<int> scanPages({
+    required TimeRange range,
+    required Future<void> Function(int count) onPage,
+    int pageSize = 24,
+  }) async {
+    final permission = await PhotoManager.requestPermissionExtend();
+    final scope = !permission.hasAccess
+        ? AlbumScope.none
+        : (permission.isLimited ? AlbumScope.selected : AlbumScope.all);
+    _capabilities = MediaCapabilities(
+      scope: scope,
+      canReadLocation: permission.hasAccess,
+      canReselect: true,
+    );
+    _metadata.clear();
+    _knownMetadata.clear();
+    _bytes.clear();
+    _thumbnails.clear();
+    if (!permission.hasAccess) {
+      await onPage(0);
+      return 0;
+    }
+
+    final albums = await PhotoManager.getAssetPathList(
+      onlyAll: true,
+      type: RequestType.image,
+      filterOption: FilterOptionGroup(
+        createTimeCond: DateTimeCond(
+          min: DateTime.fromMillisecondsSinceEpoch(range.startUtc ?? 0),
+          max: DateTime.fromMillisecondsSinceEpoch(
+            range.endUtc ?? DateTime.now().millisecondsSinceEpoch,
+          ),
+        ),
+      ),
+    );
+    if (albums.isEmpty) {
+      await onPage(0);
+      return 0;
+    }
+    var total = 0;
+    var visitedPage = false;
+    for (var page = 0;; page++) {
+      final assets =
+          await albums.first.getAssetListPaged(page: page, size: pageSize);
+      if (assets.isEmpty) break;
+      visitedPage = true;
+      _metadata.clear();
+      _bytes.clear();
+      _thumbnails.clear();
+      for (final asset in assets) {
+        final capturedAt = asset.createDateTime.toUtc().millisecondsSinceEpoch;
+        if (!range.contains(capturedAt)) continue;
+        _entities[asset.id] = asset;
+        List<int>? data;
+        try {
+          data = await asset.originBytes;
+        } catch (_) {
+          // Keep the metadata and report the original as unavailable.
+        }
+        LatLng? latLng;
+        try {
+          latLng = await asset.latlngAsync();
+        } catch (_) {
+          latLng = asset.latLng;
+        }
+        String? title = asset.title;
+        if (title == null) {
+          try {
+            title = await asset.titleAsync;
+          } catch (_) {
+            title = null;
+          }
+        }
+        final extension = title?.contains('.') == true
+            ? title!.split('.').last.toLowerCase()
+            : 'jpg';
+        if (data != null) _bytes[asset.id] = data;
+        List<int>? thumbnail;
+        try {
+          thumbnail = await asset.thumbnailDataWithSize(
+            const ThumbnailSize(512, 512),
+            quality: 80,
+          );
+        } catch (_) {
+          // A missing preview does not discard the original metadata.
+        }
+        if (thumbnail != null) _thumbnails[asset.id] = thumbnail;
+        final meta = PhotoAssetMeta(
+          assetId: asset.id,
+          sourceRef: asset.id,
+          capturedAtUtc: capturedAt,
+          timeZoneKnown: false,
+          lat: latLng?.latitude,
+          lng: latLng?.longitude,
+          type: MediaType.photo,
+          sizeBytes: data?.length,
+          fileExt: extension,
+          availability: data == null
+              ? MediaAvailability.missing
+              : MediaAvailability.localAccessible,
+        );
+        _metadata[asset.id] = meta;
+        _knownMetadata[asset.id] = meta;
+      }
+      total += _metadata.length;
+      await onPage(_metadata.length);
+      if (assets.length < pageSize) break;
+    }
+    if (!visitedPage) await onPage(0);
+    _metadata.clear();
+    _bytes.clear();
+    _thumbnails.clear();
+    return total;
+  }
+
+  Future<void> preloadOriginals(Iterable<String> assetIds) async {
+    _bytes.clear();
+    for (final id in assetIds.toSet()) {
+      final asset = _entities[id] ?? await AssetEntity.fromId(id);
+      if (asset == null) continue;
+      if (!_knownMetadata.containsKey(id)) {
+        String? title = asset.title;
+        if (title == null) {
+          try {
+            title = await asset.titleAsync;
+          } catch (_) {
+            title = null;
+          }
+        }
+        _knownMetadata[id] = PhotoAssetMeta(
+          assetId: id,
+          sourceRef: id,
+          type: MediaType.photo,
+          availability: MediaAvailability.localAccessible,
+          fileExt: title?.contains('.') == true
+              ? title!.split('.').last.toLowerCase()
+              : 'jpg',
+        );
+      }
+      try {
+        final bytes = await asset.originBytes;
+        if (bytes != null) _bytes[id] = bytes;
+      } catch (_) {
+        // The copy job will mark this source unavailable without dropping
+        // other selected photos from the batch.
+      }
+    }
+  }
+
+  @override
+  MediaCapabilities getCapabilities() => _capabilities;
+
+  @override
+  List<PhotoAssetMeta> listAssets(PhotoListQuery query) => _metadata.values
+      .where((item) =>
+          item.capturedAtUtc == null ||
+          query.range.contains(item.capturedAtUtc!))
+      .toList(growable: false);
+
+  @override
+  List<PhotoAssetMeta> assetsByIds(Iterable<String> assetIds) => [
+        for (final id in assetIds)
+          if (_knownMetadata[id] case final value?) value,
+      ];
+
+  @override
+  List<int> readLocal(PhotoAssetMeta asset) {
+    final value = _bytes[asset.assetId];
+    if (value == null) {
+      throw const SourceUnavailable(
+        '照片已不可读',
+        {'reason': 'missing'},
+      );
+    }
+    return value;
+  }
+
+  @override
+  List<int> readThumbnail(PhotoAssetMeta asset) =>
+      _thumbnails[asset.assetId] ?? readLocal(asset);
+
+  @override
+  List<int> fetchCloud(PhotoAssetMeta asset) {
+    throw const NetworkUnavailable('未启用云端原图下载');
+  }
+}

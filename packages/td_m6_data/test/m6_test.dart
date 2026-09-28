@@ -1,0 +1,343 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:td_core/td_core.dart';
+import 'package:td_m6_data/td_m6_data.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+void main() {
+  group('设置、隐私与空间', () {
+    test('设置更新可幂等，并发布变更事件', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final events = <AppEvent>[];
+      h.bus.subscribe(events.add, kind: AppEvent.settingsChanged);
+      final ctx = h.ctx(expectedRevision: 0);
+      final result = h.m6.settingsCommands.update({'units': 'imperial'}, ctx);
+      expect(result.values['units'], 'imperial');
+      expect(h.m6.settingsCommands.update({'units': 'imperial'}, ctx).revision,
+          result.revision);
+      expect(events, hasLength(1));
+      expect(() => h.m6.settingsCommands.update({'units': 'unknown'}, h.ctx()),
+          throwsA(isA<InvalidInput>()));
+    });
+
+    test('隐私区域校验及增删改', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final zone = h.m6.privacyZones.add(
+          const PrivacyZoneInput(name: '家', lat: 30, lng: 120, radius: 200),
+          h.ctx());
+      expect(h.m6.privacyZones.list().single.name, '家');
+      expect(
+          h.m6.privacyZones
+              .update(
+                  zone.id,
+                  const PrivacyZoneInput(
+                      name: '住所', lat: 30, lng: 120, radius: 300),
+                  h.ctx())
+              .radius,
+          300);
+      h.m6.privacyZones.remove(zone.id, h.ctx());
+      expect(h.m6.privacyZones.list(), isEmpty);
+      expect(
+          () => h.m6.privacyZones.add(
+              const PrivacyZoneInput(lat: 100, lng: 0, radius: 10), h.ctx()),
+          throwsA(isA<InvalidInput>()));
+    });
+
+    test('清理只删可重建缓存，不删托管媒体', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final media = h.media(trip, [h.step(trip)]);
+      final managed = File(
+          '${h.dataRoot.path}${Platform.pathSeparator}media${Platform.pathSeparator}$media.jpg');
+      final cacheFiles = [
+        File(
+            '${h.dataRoot.path}${Platform.pathSeparator}thumbs${Platform.pathSeparator}a.jpg'),
+        File('${h.exportRoot.path}${Platform.pathSeparator}a.svg'),
+        File('${h.mapRoot.path}${Platform.pathSeparator}a.tile'),
+      ];
+      for (final file in cacheFiles) {
+        file.parent.createSync(recursive: true);
+        file.writeAsBytesSync([1, 2, 3]);
+      }
+      final result =
+          h.m6.storageCommands.clearRebuildableCache(CacheScope.all, h.ctx());
+      expect(result.removedFiles, 3);
+      expect(result.freedBytes, 9);
+      expect(managed.existsSync(), isTrue);
+    });
+  });
+
+  group('完整备份与校验', () {
+    test('生成包含快照、媒体、清单和校验和的可校验 ZIP', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final media = h.media(trip, [h.step(trip)]);
+      final file = h.makeBackup();
+      final validation = h.m6.backupQuery.validate(file);
+      expect(validation.valid, isTrue);
+      expect(validation.complete, isTrue);
+      expect(validation.manifest!['tripCount'], 1);
+      final archive = ZipDecoder().decodeBytes(File(file).readAsBytesSync());
+      expect(
+          archive.files.map((f) => f.name),
+          containsAll([
+            'manifest.json',
+            'checksums.json',
+            'database.sqlite',
+            'media/$media.jpg'
+          ]));
+    });
+
+    test('缺图默认阻止；明确允许后生成不完整包并列出缺项', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final missing = h.media(trip, [h.step(trip)], available: false);
+      final blocked = h.m6.backupFlow
+          .preflight(BackupOptions(outputDirectory: h.backupRoot.path));
+      expect(blocked.missingMediaIds, [missing]);
+      expect(() => h.m6.backupFlow.create(blocked.planId, h.ctx()),
+          throwsA(isA<InvalidStateError>()));
+
+      final file = h.makeBackup(allowIncomplete: true);
+      final validation = h.m6.backupQuery.validate(file);
+      expect(validation.valid, isTrue);
+      expect(validation.complete, isFalse);
+      expect(validation.manifest!['missingMediaIds'], contains(missing));
+    });
+
+    test('篡改内容及路径穿越包都会被拒绝', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      h.media(trip, [h.step(trip)]);
+      final file = h.makeBackup();
+      final archive = ZipDecoder().decodeBytes(File(file).readAsBytesSync());
+      final changed = Archive();
+      for (final entry in archive.files) {
+        final content = entry.name == 'database.sqlite'
+            ? <int>[1, 2, 3]
+            : (entry.content as List).cast<int>();
+        changed.addFile(ArchiveFile(entry.name, content.length, content));
+      }
+      final corrupt =
+          File('${h.backupRoot.path}${Platform.pathSeparator}bad.zip');
+      corrupt.writeAsBytesSync(ZipEncoder().encode(changed)!);
+      expect(h.m6.backupQuery.validate(corrupt.path).valid, isFalse);
+
+      final hostile = Archive()
+        ..addFile(ArchiveFile.string('../outside.txt', 'bad'))
+        ..addFile(ArchiveFile.string('manifest.json',
+            jsonEncode({'formatVersion': 1, 'complete': true})))
+        ..addFile(ArchiveFile.string('checksums.json', '{}'))
+        ..addFile(ArchiveFile('database.sqlite', 1, [0]));
+      final hostileFile =
+          File('${h.backupRoot.path}${Platform.pathSeparator}hostile.zip')
+            ..writeAsBytesSync(ZipEncoder().encode(hostile)!);
+      final result = h.m6.backupQuery.validate(hostileFile.path);
+      expect(result.valid, isFalse);
+      expect(result.errors.join(' '), contains('不安全'));
+    });
+  });
+
+  group('整体恢复与删除协调', () {
+    test('恢复前校验并把历史记录会话置为停止', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final media = h.media(trip, [h.step(trip)]);
+      h.activeSession(trip);
+      final file = h.makeBackup();
+      final plan = h.m6.restoreFlow.preview(file);
+      h.m6.restoreFlow.restore(plan.planId, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      expect(h.restoreTarget.prepared, isTrue);
+      expect(h.restoreTarget.committed, isTrue);
+      expect(h.restoreTarget.restoredTrips, 1);
+      expect(h.restoreTarget.sessionStates, everyElement('stopped'));
+      expect(h.restoreTarget.mediaNames, contains('$media.jpg'));
+    });
+
+    test('永久删除保留其他旅行共享媒体，最后一个引用删除后再清理', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final tripA = h.trip(title: 'A');
+      final tripB = h.trip(title: 'B');
+      final stepA = h.step(tripA);
+      final stepB = h.step(tripB);
+      final media = h.media(tripA, [stepA, stepB]);
+      final mediaFile = File(
+          '${h.dataRoot.path}${Platform.pathSeparator}media${Platform.pathSeparator}$media.jpg');
+
+      await h.m6.tripDeletionFlow.trash(tripA, h.ctx());
+      h.m6.tripDeletionFlow.purge(tripA, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      expect(h.adb.rows('SELECT id FROM trip WHERE id = ?', [tripA]), isEmpty);
+      expect(mediaFile.existsSync(), isTrue);
+      expect(
+          h.adb.rows('SELECT trip_id FROM media_asset WHERE id = ?',
+              [media]).single['trip_id'],
+          isNull);
+
+      await h.m6.tripDeletionFlow.trash(tripB, h.ctx());
+      h.m6.tripDeletionFlow.purge(tripB, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      expect(mediaFile.existsSync(), isFalse);
+      expect(h.adb.rows('SELECT id FROM media_asset WHERE id = ?', [media]),
+          isEmpty);
+    });
+  });
+
+  group('M6 扩展边界与鲁棒性验证', () {
+    test('includeTrashed 过滤与非法 planId 拒绝', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      h.trip(title: '正常旅行');
+      final trashedTrip = h.trip(title: '回收站旅行');
+      h.adb.db.execute(
+          'UPDATE trip SET deleted_at = ? WHERE id = ?', [h.nowMs, trashedTrip]);
+
+      final excludePlan = h.m6.backupFlow.preflight(
+          BackupOptions(outputDirectory: h.backupRoot.path, includeTrashed: false));
+      expect(excludePlan.tripCount, 1);
+
+      final includePlan = h.m6.backupFlow.preflight(
+          BackupOptions(outputDirectory: h.backupRoot.path, includeTrashed: true));
+      expect(includePlan.tripCount, 2);
+
+      expect(() => h.m6.backupFlow.create('non-existent-plan', h.ctx()),
+          throwsA(isA<InvalidInput>()));
+    });
+
+    test('备份文件不存在与非 ZIP 文件校验如实失败', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final nonExistent = h.m6.backupQuery.validate('${h.backupRoot.path}/none.zip');
+      expect(nonExistent.valid, isFalse);
+      expect(nonExistent.errors.join('; '), contains('不存在'));
+
+      final fakeFile = File('${h.backupRoot.path}/not_a_zip.zip')
+        ..writeAsStringSync('this is plain text, not a zip');
+      final notZip = h.m6.backupQuery.validate(fakeFile.path);
+      expect(notZip.valid, isFalse);
+      expect(notZip.errors.join('; '), contains('无法读取备份'));
+    });
+
+    test('恢复损坏或篡改的归档包被双层校验拦截且不执行提交', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      h.media(trip, [h.step(trip)]);
+      final file = h.makeBackup();
+
+      final archive = ZipDecoder().decodeBytes(File(file).readAsBytesSync());
+      final corruptedBytes = List<int>.filled(1024, 0xFF);
+
+      // 第一层防御：校验和不匹配，preview 阶段拦截
+      final untrustedArchive = Archive();
+      for (final entry in archive.files) {
+        if (entry.name == 'database.sqlite') {
+          untrustedArchive.addFile(ArchiveFile(entry.name, corruptedBytes.length, corruptedBytes));
+        } else {
+          untrustedArchive.addFile(entry);
+        }
+      }
+      final untrustedZip = File('${h.backupRoot.path}/untrusted.zip')
+        ..writeAsBytesSync(ZipEncoder().encode(untrustedArchive)!);
+
+      expect(() => h.m6.restoreFlow.preview(untrustedZip.path),
+          throwsA(isA<InvalidInput>()));
+
+      // 第二层防御：即使伪造 checksums.json，解压后数据库 integrity_check 仍会拦截
+      final forgedChecksums = <String, Object?>{};
+      for (final entry in archive.files) {
+        if (entry.name == 'checksums.json') {
+          final map = jsonDecode(utf8.decode(entry.content as List<int>)) as Map<String, Object?>;
+          for (final k in map.keys) {
+            if (k == 'database.sqlite') {
+              forgedChecksums[k] = {
+                'size': corruptedBytes.length,
+                'sha256': sha256.convert(corruptedBytes).toString(),
+              };
+            } else {
+              forgedChecksums[k] = map[k];
+            }
+          }
+        }
+      }
+      final forgedArchive = Archive();
+      for (final entry in archive.files) {
+        if (entry.name == 'database.sqlite') {
+          forgedArchive.addFile(ArchiveFile(entry.name, corruptedBytes.length, corruptedBytes));
+        } else if (entry.name == 'checksums.json') {
+          final bytes = utf8.encode(jsonEncode(forgedChecksums));
+          forgedArchive.addFile(ArchiveFile(entry.name, bytes.length, bytes));
+        } else {
+          forgedArchive.addFile(entry);
+        }
+      }
+      final forgedZip = File('${h.backupRoot.path}/forged.zip')
+        ..writeAsBytesSync(ZipEncoder().encode(forgedArchive)!);
+
+      final plan = h.m6.restoreFlow.preview(forgedZip.path);
+      h.m6.restoreFlow.restore(plan.planId, h.ctx());
+      expect(() => h.m6.runOnePendingJob(), throwsA(isA<InvalidInput>()));
+      expect(h.restoreTarget.committed, isFalse);
+    });
+
+    test('隐私区域越界坐标与非正半径拒绝', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      expect(
+          () => h.m6.privacyZones.add(
+              const PrivacyZoneInput(lat: 30, lng: 120, radius: 0), h.ctx()),
+          throwsA(isA<InvalidInput>()));
+      expect(
+          () => h.m6.privacyZones.add(
+              const PrivacyZoneInput(lat: 30, lng: 120, radius: -50), h.ctx()),
+          throwsA(isA<InvalidInput>()));
+      expect(
+          () => h.m6.privacyZones.update('non-existent-zone',
+              const PrivacyZoneInput(lat: 30, lng: 120, radius: 100), h.ctx()),
+          throwsA(isA<InvalidInput>()));
+    });
+
+    test('缓存目录不存在时清理不报错，存储统计正常返回', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final clean = h.m6.storageCommands.clearRebuildableCache(CacheScope.all, h.ctx());
+      expect(clean.removedFiles, 0);
+      expect(clean.freedBytes, 0);
+
+      final usage = h.m6.storageQuery.usage();
+      expect(usage.totalBytes, greaterThanOrEqualTo(0));
+      expect(usage.databaseBytes, greaterThanOrEqualTo(0));
+    });
+
+    test('旅行回收站软删除、恢复与未进回收站时拒绝清除', () async {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final tripId = h.trip(title: '测试旅行');
+
+      expect(() => h.m6.tripDeletionFlow.purge(tripId, h.ctx()),
+          throwsA(isA<InvalidStateError>()));
+
+      await h.m6.tripDeletionFlow.trash(tripId, h.ctx());
+      final trashed = h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
+      expect(trashed.first['deleted_at'], isNotNull);
+
+      await h.m6.tripDeletionFlow.restore(tripId, h.ctx());
+      final restored = h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
+      expect(restored.first['deleted_at'], isNull);
+    });
+  });
+}

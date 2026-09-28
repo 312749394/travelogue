@@ -1,0 +1,14 @@
+name: td_core
+description: 旅行日记共享基础设施:公共契约、数据库、持久化任务队列、事件目录。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  sqlite3: ^2.4.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

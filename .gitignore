@@ -1,0 +1,38 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+*.generated.dart.js.deps
+*.dart.js.deps
+
+# Android
+android/local.properties
+android/.gradle/
+android/captures/
+android/app/*.jks
+android/app/*.keystore
+android/key.properties
+*.jks
+*.keystore
+
+# iOS (预留)
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 依赖产物与缓存
+.pub-cache/
+pubspec.lock.bak
+
+# 本地调试与个人数据(绝不进库)
+*.log

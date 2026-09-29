@@ -128,4 +128,33 @@ void main() {
         adb.rows('SELECT COUNT(*) AS c FROM raw_track_point').first['c'],
         first.accepted);
   });
+
+  test('NaN 与 null 批次哈希可区分:同 batchId 不同输入抛 InvalidInput', () async {
+    // 幂等审计:NaN 必须与 null 算出不同哈希,否则同 batchId 下
+    // 会错误复用对方的缓存结果(接受/拒绝),绕过"同一 requestId 复用于不同输入"守卫。
+    final token = await startSessionToken();
+    // null 坐标是合法输入(缺失坐标),被接受。
+    final ackNull = await m1.trackIngest
+        .appendBatch(token, [ob('k-null', lat: null)], 'batch-collide-1');
+    expect(ackNull.batchError, isNull);
+    expect(ackNull.accepted, 1);
+    // 同 batchId 提交 NaN:输入不同,必须抛 InvalidInput,而不是复用 null 批次的"已接受"结果。
+    expect(
+      () => m1.trackIngest.appendBatch(
+          token, [ob('k-nan', lat: double.nan)], 'batch-collide-1'),
+      throwsA(isA<InvalidInput>()),
+    );
+
+    // 反向:先 NaN(被拒),再用同 batchId 提交合法的 null 点:
+    // 同样必须抛,而不是复用"已拒绝"结果把合法点误判为拒绝。
+    final ackNan = await m1.trackIngest.appendBatch(
+        token, [ob('k-nan2', lat: double.nan)], 'batch-collide-2');
+    expect(ackNan.rejected, hasLength(1));
+    expect(ackNan.rejected.first.reason, 'invalid_lat');
+    expect(
+      () => m1.trackIngest.appendBatch(
+          token, [ob('k-null2', lat: null)], 'batch-collide-2'),
+      throwsA(isA<InvalidInput>()),
+    );
+  });
 }

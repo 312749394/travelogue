@@ -40,17 +40,26 @@ class TrackObservation {
   });
 
   Map<String, Object?> toJson() {
-    // 非有限 double(NaN/±Infinity)无法 JSON 编码:转为 null,
-    // 由 _validate 按 invalid_* 拒收,不让整批在幂等哈希计算时崩掉。
-    Object? finiteOrNull(double? v) => v == null || v.isFinite ? v : null;
+    // 非有限 double(NaN/±Infinity)无法 JSON 编码:编码为哨兵字符串。
+    // 注意不能转 null——null 与 NaN 必须可区分,否则同 batchId 下 NaN 批次
+    // 与 null 批次算出同一幂等哈希,会错误复用对方的缓存结果
+    // (completedResult 的"同一 requestId 复用于不同输入"守卫被绕过)。
+    // 本方法仅用于幂等哈希计算;校验仍看对象上的原始 double 值。
+    Object? finiteOrSentinel(double? v) {
+      if (v == null) return null;
+      if (v.isNaN) return 'NaN';
+      if (v == double.infinity) return 'Infinity';
+      if (v == double.negativeInfinity) return '-Infinity';
+      return v;
+    }
     return {
       'capturedAtUtc': capturedAtUtc,
-      'lat': finiteOrNull(lat),
-      'lng': finiteOrNull(lng),
+      'lat': finiteOrSentinel(lat),
+      'lng': finiteOrSentinel(lng),
       'sourceCrs': sourceCrs,
-      'accuracy': finiteOrNull(accuracy),
-      'speed': finiteOrNull(speed),
-      'altitude': finiteOrNull(altitude),
+      'accuracy': finiteOrSentinel(accuracy),
+      'speed': finiteOrSentinel(speed),
+      'altitude': finiteOrSentinel(altitude),
       'provider': provider,
       'sourceKey': sourceKey,
     };

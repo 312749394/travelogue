@@ -1,4 +1,4 @@
-name: Firebase Test Lab（Firebase 真机测试）
+name: Firebase Test Lab（Firebase 用最新真机包测试）
 
 on:
   workflow_dispatch:

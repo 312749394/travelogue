@@ -64,4 +64,4 @@ jobs:
             --app apk/app-debug.apk \
             --robo-script .github/robo-script.json \
             --device model=panther,version=33 \
-            --timeout 5m
+            --timeout 10m

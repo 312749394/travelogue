@@ -276,7 +276,12 @@ class FlutterNativeCollector implements NativeCollector {
     final retryGeneration = ++_generation;
     final old = _subscription;
     _subscription = null;
-    await old?.cancel();
+    try {
+      await old?.cancel();
+    } catch (_) {
+      // The generation guard already invalidated the old subscription.
+      // A failed cancellation must not block the replacement stream.
+    }
     if (_activeToken != token || _generation != retryGeneration) return;
     if (error is PermissionDeniedException ||
         error is LocationServiceDisabledException ||
@@ -287,10 +292,10 @@ class FlutterNativeCollector implements NativeCollector {
       _activeOperationId = null;
       _activeToken = null;
       _activeConfig = null;
-      onError?.call(error);
+      _safeNotify(() => onError?.call(error));
       return;
     }
-    onTemporaryError?.call(error);
+    _safeNotify(() => onTemporaryError?.call(error));
     _retryAttempt++;
     _retryTimer = Timer(_retryDelay(_retryAttempt), () {
       _retryTimer = null;

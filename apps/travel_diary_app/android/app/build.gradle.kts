@@ -34,6 +34,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 真机只用 arm64：过滤掉 armeabi-v7a / x86_64 的第三方 so
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {

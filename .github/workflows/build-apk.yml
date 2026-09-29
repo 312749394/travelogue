@@ -41,12 +41,73 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Build debug APK (arm64, for real devices)
+        run: flutter build apk --debug --target-platform android-arm64
 
-      - name: Upload APK
+      - name: Upload APK (arm64)
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-debug-apk
           path: apps/travel_diary_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+      - name: Build debug APK (x86_64, for emulator smoke test)
+        run: |
+          flutter build apk --debug --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/app-debug-x64.apk
+
+      - name: Upload APK (x86_64, for smoke test)
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-diary-debug-apk-x64
+          path: /tmp/app-debug-x64.apk
+          if-no-files-found: error
+
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download x86_64 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: travel-diary-debug-apk-x64
+          path: apk
+
+      - name: Run smoke test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            ls -la apk/
+            adb install -r apk/app-debug-x64.apk
+            # 启动 App
+            adb shell am start -n com.localfirst.traveldiary/.MainActivity
+            sleep 15
+            # 截图
+            adb exec-out screencap -p > screenshot_launch.png
+            # 检查进程是否存活（未闪退）
+            adb shell pidof com.localfirst.traveldiary > pid.txt && echo "APP_RUNNING" || echo "APP_CRASHED"
+            # 再等 10 秒，二次确认
+            sleep 10
+            adb shell pidof com.localfirst.traveldiary > pid2.txt && echo "APP_STILL_RUNNING" || echo "APP_CRASHED_LATER"
+            adb exec-out screencap -p > screenshot_25s.png
+            # 抓 logcat 中的崩溃信息
+            adb logcat -d -s AndroidRuntime:E | head -50 > crash.log || true
+            echo "=== crash.log ==="
+            cat crash.log
+
+      - name: Upload smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: |
+            screenshot_launch.png
+            screenshot_25s.png
+            crash.log
+            pid.txt
+            pid2.txt
+          if-no-files-found: warn

@@ -136,8 +136,12 @@ void main() {
         kind: m2.AnalysisEngine.jobKind,
         dedupeKey: '${m2.AnalysisEngine.jobKind}|${trip!.id}',
         tripId: trip.id,
-        delayMs: 100,
       );
+      runtime.m2Module.jobs.waitFor(
+        job.jobId,
+        DateTime.now().millisecondsSinceEpoch + 100,
+      );
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, JobState.waiting);
       runtime.bus.emit(AppEvent.trackBatchCommitted, tripId: trip.id);
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(runtime.m2Module.jobs.byId(job.jobId)?.state, JobState.succeeded);

@@ -32,8 +32,21 @@ class AppRuntime extends ChangeNotifier {
   String? lastError;
   bool busy = false;
   bool _jobsScheduled = false;
+  Timer? _jobWakeTimer;
   bool _disposed = false;
   int _positionSequence = 0;
+
+  static const _runnableJobKinds = <String>[
+    m2.AnalysisEngine.jobKind,
+    m3.MediaIndex.jobKind,
+    m3.MediaStorage.jobKind,
+    m3.MediaMatching.jobKind,
+    m4.SuggestionEngine.jobKind,
+    m5.ExportFlow.jobKind,
+    BackupFlow.jobKind,
+    RestoreFlow.jobKind,
+    TripDeletionFlow.jobKind,
+  ];
 
   TripDetail? _cachedTripDetail;
   List<m4.TimelineItem>? _cachedTimeline;
@@ -111,6 +124,9 @@ class AppRuntime extends ChangeNotifier {
       databasePath: databasePath,
     );
     database.migrate();
+    // This app owns the only Dart job executor; a restarted process may
+    // reclaim every job left running by its predecessor.
+    m1.jobs.recoverStaleRunning(maxAge: null);
 
     final runtime = AppRuntime._(
       database: database,
@@ -747,6 +763,8 @@ class AppRuntime extends ChangeNotifier {
 
   void _scheduleJobs() {
     if (_jobsScheduled || _disposed) return;
+    _jobWakeTimer?.cancel();
+    _jobWakeTimer = null;
     _jobsScheduled = true;
     Timer.run(_runJobs);
   }
@@ -755,17 +773,69 @@ class AppRuntime extends ChangeNotifier {
     _jobsScheduled = false;
     if (_disposed) return;
     var didWork = false;
+    var runningBefore = <String>{};
+    var capturedRunning = false;
+    var failed = false;
     try {
+      runningBefore = _runningJobIds();
+      capturedRunning = true;
       didWork = m2Module.engine.executeNext() != null;
       if (!didWork) didWork = m3Module.runOnePendingJob();
       if (!didWork) didWork = m4Module.runOnePendingJob();
       if (!didWork) didWork = m5.runOnePendingJob();
       if (!didWork) didWork = m6.runOnePendingJob();
     } catch (error) {
+      failed = true;
       lastError = _message(error);
+      if (capturedRunning) {
+        try {
+          // Module runners claim their own jobs. Only requeue a job claimed
+          // in this turn, leaving unrelated running jobs untouched.
+          for (final id in _runningJobIds().difference(runningBefore)) {
+            m1.jobs.fail(id, error.toString());
+            didWork = true;
+          }
+        } catch (recoveryError) {
+          lastError = _message(recoveryError);
+        }
+      }
     }
     _safeRefresh();
-    if (didWork) _scheduleJobs();
+    if (didWork) {
+      _scheduleJobs();
+    } else {
+      _scheduleNextJobWake(
+        minimumDelay: failed ? const Duration(seconds: 2) : Duration.zero,
+      );
+    }
+  }
+
+  Set<String> _runningJobIds() => database
+      .rows("SELECT job_id FROM job WHERE state = 'running'")
+      .map((row) => row['job_id'] as String)
+      .toSet();
+
+  void _scheduleNextJobWake({required Duration minimumDelay}) {
+    if (_disposed) return;
+    try {
+      final placeholders = List.filled(_runnableJobKinds.length, '?').join(',');
+      final rows = database.rows(
+        "SELECT MIN(COALESCE(next_run_at, ?)) AS next_at FROM job "
+        "WHERE kind IN ($placeholders) AND state IN ('queued','waiting') "
+        "AND cancel_requested = 0",
+        [DateTime.now().millisecondsSinceEpoch, ..._runnableJobKinds],
+      );
+      final nextAt = rows.first['next_at'] as int?;
+      if (nextAt == null) return;
+      final untilDue = nextAt - DateTime.now().millisecondsSinceEpoch;
+      final delayMs = untilDue > minimumDelay.inMilliseconds
+          ? untilDue
+          : minimumDelay.inMilliseconds;
+      _jobWakeTimer?.cancel();
+      _jobWakeTimer = Timer(Duration(milliseconds: delayMs), _scheduleJobs);
+    } catch (error) {
+      lastError = _message(error);
+    }
   }
 
   /// 后台任务/事件总线里的刷新:数据库查询一旦抛错不能把未处理异常
@@ -781,6 +851,8 @@ class AppRuntime extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _jobWakeTimer?.cancel();
+    _jobWakeTimer = null;
     unawaited(collector.dispose());
     database.close();
     super.dispose();

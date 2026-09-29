@@ -1,0 +1,63 @@
+name: Manual Firebase Test Lab
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '构建工作流的 run ID（留空则用最近一次成功的构建）'
+        required: false
+        default: ''
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Find latest successful build run
+        if: inputs.run_id == ''
+        id: find-run
+        run: |
+          RUN_ID=$(gh run list \
+            --workflow "Build Android APK (debug)" \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId')
+          if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
+            echo "No successful build run found"
+            exit 1
+          fi
+          echo "Using build run: $RUN_ID"
+          echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download APK from build workflow
+        uses: actions/download-artifact@v4
+        with:
+          name: travel-diary-debug-apk
+          path: apk
+          run-id: ${{ inputs.run_id || steps.find-run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK
+        run: ls -la apk/
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run Test Lab (Robo test)
+        run: |
+          gcloud config set project project-4279772751786277605
+          gcloud firebase test android run \
+            --type robo \
+            --app apk/app-debug.apk \
+            --device model=panther,version=33 \
+            --timeout 5m

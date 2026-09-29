@@ -1,0 +1,95 @@
+name: Build Test APK - x86_64（模拟器测试包）
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/travel_diary_app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Write local.properties (AMap key)
+        run: |
+          cat > android/local.properties <<'EOF'
+          amap.android.key=${{ secrets.AMAP_ANDROID_KEY }}
+          flutter.buildMode=debug
+          EOF
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build debug APK (x86_64, for emulator)
+        env:
+          ANDROID_ABI_FILTERS: x86_64
+        run: |
+          flutter build apk --debug --target-platform android-x64
+          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/app-debug-x64.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: travel-diary-debug-apk-x64
+          path: /tmp/app-debug-x64.apk
+          if-no-files-found: error
+
+  smoke-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download x86_64 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: travel-diary-debug-apk-x64
+          path: apk
+
+      - name: Run smoke test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            ls -la apk/
+            adb install -r apk/app-debug-x64.apk
+            adb shell am start -n com.localfirst.traveldiary/.MainActivity
+            sleep 15
+            adb exec-out screencap -p > screenshot_launch.png
+            adb shell pidof com.localfirst.traveldiary > pid.txt && echo "APP_RUNNING" || echo "APP_CRASHED"
+            sleep 10
+            adb shell pidof com.localfirst.traveldiary > pid2.txt && echo "APP_STILL_RUNNING" || echo "APP_CRASHED_LATER"
+            adb exec-out screencap -p > screenshot_25s.png
+            adb logcat -d -s AndroidRuntime:E | head -50 > crash.log || true
+            echo "=== crash.log ==="
+            cat crash.log
+
+      - name: Upload smoke test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: |
+            screenshot_launch.png
+            screenshot_25s.png
+            crash.log
+            pid.txt
+            pid2.txt
+          if-no-files-found: warn

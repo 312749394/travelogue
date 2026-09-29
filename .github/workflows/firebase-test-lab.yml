@@ -1,10 +1,10 @@
-name: Manual Firebase Test Lab
+name: Firebase Test Lab（Firebase 真机测试）
 
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: '构建工作流的 run ID（留空则用最近一次成功的构建）'
+        description: '真机测试包构建的 run ID（留空则用最近一次成功的构建）'
         required: false
         default: ''
 
@@ -23,7 +23,7 @@ jobs:
         id: find-run
         run: |
           RUN_ID=$(gh run list \
-            --workflow "Build Android APK (debug)" \
+            --workflow "Build Test APK - arm64（真机测试包）" \
             --status success \
             --limit 1 \
             --json databaseId \

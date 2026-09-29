@@ -56,4 +56,19 @@ void main() {
     sampler.reset();
     expect(sampler.shouldStore(afterMinutes(1), 0, 0), isTrue);
   });
+
+  test('BVT-02 距离边界:恰好 30 米存,29.9 米不存(时间已够)', () {
+    // haversine:在纬度 31° 处,经度差换算米 ≈ R·cos(lat)·Δlng(rad)。
+    double lngForMeters(double meters) =>
+        meters / (6371000.0 * 0.857167 * 3.141592653589793 / 180);
+    final sampler = SparseLocationSampler(
+      minimumInterval: const Duration(minutes: 5),
+      mergeRadiusM: 30,
+    );
+    sampler.markStored(start, 31.0, 0);
+    final t = afterMinutes(6);
+    expect(
+        sampler.shouldStore(t, 31.0, lngForMeters(29.9)), isFalse);
+    expect(sampler.shouldStore(t, 31.0, lngForMeters(30.0)), isTrue);
+  });
 }

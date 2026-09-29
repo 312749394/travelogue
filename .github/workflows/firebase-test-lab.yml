@@ -1,4 +1,4 @@
-name: Firebase Test Lab（Firebase 用最新真机包测试）
+name: Firebase Test Lab（Firebase 真机测试）
 
 on:
   workflow_dispatch:
@@ -62,5 +62,6 @@ jobs:
           gcloud firebase test android run \
             --type robo \
             --app apk/app-debug.apk \
+            --robo-script .github/robo-script.json \
             --device model=panther,version=33 \
-            --timeout 5m
+            --timeout 10m

@@ -174,9 +174,12 @@ class _FieldRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
@@ -199,6 +202,7 @@ class _FieldRow extends StatelessWidget {
               const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
             ],
           ),
+        ),
         ),
       ),
     );

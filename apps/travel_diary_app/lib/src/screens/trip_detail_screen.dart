@@ -358,14 +358,17 @@ class _RuntimeTimelineItem extends StatelessWidget {
         ),
         const SizedBox(width: AppSpace.sm),
         Expanded(
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onOpen,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (hasImage)
+          child: Semantics(
+            button: true,
+            label: '打开足迹：${step.title?.isNotEmpty == true ? step.title! : time}',
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onOpen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (hasImage)
                     SizedBox(
                       height: 128,
                       child: Image.file(
@@ -422,6 +425,7 @@ class _RuntimeTimelineItem extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -491,12 +495,15 @@ class _ConfirmedTimelineItem extends StatelessWidget {
         ),
         const SizedBox(width: AppSpace.sm),
         Expanded(
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onOpen,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpace.md),
+          child: Semantics(
+            button: true,
+            label: '打开已确认足迹',
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onOpen,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -537,6 +544,7 @@ class _ConfirmedTimelineItem extends StatelessWidget {
                     const Text('沿着湖边走，风里都是桂花香。'),
                   ],
                 ),
+              ),
               ),
             ),
           ),

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:td_core/td_core.dart';
+import 'package:td_m2_track/td_m2_track.dart' as m2;
 import 'package:travel_diary_app/src/app.dart';
 import 'package:travel_diary_app/src/runtime/app_runtime.dart';
 import 'package:travel_diary_app/src/runtime/app_scope.dart';
@@ -119,6 +121,66 @@ void main() {
       expect(File(path).existsSync(), isTrue);
       expect(validation.valid, isTrue);
       expect(validation.complete, isTrue);
+    } finally {
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  test('延迟分析任务到期后自动执行', () async {
+    final directory = Directory.systemTemp.createTempSync('travel-diary-delay-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      final trip = await runtime.createTrip('延迟任务', startRecording: false);
+      final job = runtime.m2Module.jobs.enqueue(
+        kind: m2.AnalysisEngine.jobKind,
+        dedupeKey: '${m2.AnalysisEngine.jobKind}|${trip!.id}',
+        tripId: trip.id,
+      );
+      runtime.m2Module.jobs.waitFor(
+        job.jobId,
+        DateTime.now().millisecondsSinceEpoch + 100,
+      );
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, JobState.waiting);
+      runtime.bus.emit(AppEvent.trackBatchCommitted, tripId: trip.id);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, JobState.succeeded);
+    } finally {
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  test('执行器抛异常后任务不会卡在 running', () async {
+    final directory = Directory.systemTemp.createTempSync('travel-diary-error-');
+    final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      final job = runtime.m2Module.jobs.enqueue(
+        kind: m2.AnalysisEngine.jobKind,
+        dedupeKey: 'invalid-m2-job',
+      );
+      runtime.bus.emit(AppEvent.tripFinished);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, JobState.waiting);
+    } finally {
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
+  test('重启时回收上次进程留下的 running 任务', () async {
+    final directory = Directory.systemTemp.createTempSync('travel-diary-restart-');
+    var runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      final job = runtime.m2Module.jobs.enqueue(
+        kind: m2.AnalysisEngine.jobKind,
+        dedupeKey: 'interrupted-m2-job',
+      );
+      expect(runtime.m2Module.jobs.claimNext(kind: m2.AnalysisEngine.jobKind)?.jobId,
+          job.jobId);
+      runtime.dispose();
+      runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, isNot(JobState.running));
     } finally {
       runtime.dispose();
       directory.deleteSync(recursive: true);

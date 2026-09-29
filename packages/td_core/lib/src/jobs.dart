@@ -264,16 +264,19 @@ class JobQueue {
 
   /// 启动恢复:核对 running 任务实际执行权。无法确认执行器存活时
   /// 将超龄 running 任务复位为 queued(架构总览 §5.2)。
+  /// 单进程应用重启时执行器已不存在，可传 maxAge: null 恢复全部。
   List<Job> recoverStaleRunning(
-      {Duration maxAge = const Duration(minutes: 10)}) {
-    final cutoff = now() - maxAge.inMilliseconds;
-    final stale = adb.rows(
-        "SELECT * FROM job WHERE state = 'running' AND updated_at < ?",
-        [cutoff]);
+      {Duration? maxAge = const Duration(minutes: 10)}) {
+    final stale = maxAge == null
+        ? adb.rows("SELECT * FROM job WHERE state = 'running'")
+        : adb.rows(
+            "SELECT * FROM job WHERE state = 'running' AND updated_at < ?",
+            [now() - maxAge.inMilliseconds]);
     for (final row in stale) {
+      final cancelled = row['cancel_requested'] == 1;
       adb.db.execute(
-          "UPDATE job SET state = 'queued', updated_at = ? WHERE job_id = ?",
-          [now(), row['job_id']]);
+          'UPDATE job SET state = ?, updated_at = ? WHERE job_id = ?',
+          [cancelled ? 'cancelled' : 'queued', now(), row['job_id']]);
     }
     return stale.map((r) => _fromRow(r)).toList();
   }

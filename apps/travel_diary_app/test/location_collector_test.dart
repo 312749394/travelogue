@@ -62,6 +62,34 @@ void main() {
     }
   });
 
+  test('临时错误观察者抛异常也继续重订阅', () async {
+    final sources = <StreamController<Position>>[];
+    final collector = FlutterNativeCollector(
+      positionStream: (_) {
+        final source = StreamController<Position>();
+        sources.add(source);
+        return source.stream;
+      },
+      retryDelay: (_) => const Duration(milliseconds: 1),
+    )..onTemporaryError = (_) => throw StateError('UI refresh failed');
+
+    try {
+      expect(
+        await collector.start('observer-op', const CollectorConfig()),
+        isA<CollectorStarted>(),
+      );
+      sources.first.addError(StateError('provider temporarily unavailable'));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(sources.length, 2);
+      expect(collector.statusOf('observer-op')?.running, isTrue);
+    } finally {
+      await collector.dispose();
+      for (final source in sources) {
+        await source.close();
+      }
+    }
+  });
+
   test('重连等待期间仍可暂停，暂停不会自行重新开启', () async {
     final source = StreamController<Position>();
     var opens = 0;

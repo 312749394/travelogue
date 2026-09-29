@@ -183,6 +183,19 @@ void main() {
       expect(q.byId(j.jobId)!.state, JobState.queued);
     });
 
+    test('单进程重启恢复全部 running 任务', () {
+      final j = q.enqueue(kind: 'k', dedupeKey: 'restart');
+      q.claimNext();
+      final cancelled = q.enqueue(kind: 'k', dedupeKey: 'cancelled');
+      q.claimNext();
+      q.requestCancel(cancelled.jobId);
+      final restored = q.recoverStaleRunning(maxAge: null);
+      expect(restored.map((s) => s.jobId), contains(j.jobId));
+      expect(q.byId(j.jobId)!.state, JobState.queued);
+      expect(q.byId(cancelled.jobId)!.state, JobState.cancelled);
+      expect(q.claimNext()!.jobId, j.jobId);
+    });
+
     test('checkpoint 与 result 保存', () {
       final j = q.enqueue(kind: 'k', dedupeKey: 'd');
       q.claimNext();

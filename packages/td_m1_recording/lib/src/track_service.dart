@@ -39,17 +39,22 @@ class TrackObservation {
     required this.sourceKey,
   });
 
-  Map<String, Object?> toJson() => {
-        'capturedAtUtc': capturedAtUtc,
-        'lat': lat,
-        'lng': lng,
-        'sourceCrs': sourceCrs,
-        'accuracy': accuracy,
-        'speed': speed,
-        'altitude': altitude,
-        'provider': provider,
-        'sourceKey': sourceKey,
-      };
+  Map<String, Object?> toJson() {
+    // 非有限 double(NaN/±Infinity)无法 JSON 编码:转为 null,
+    // 由 _validate 按 invalid_* 拒收,不让整批在幂等哈希计算时崩掉。
+    Object? finiteOrNull(double? v) => v == null || v.isFinite ? v : null;
+    return {
+      'capturedAtUtc': capturedAtUtc,
+      'lat': finiteOrNull(lat),
+      'lng': finiteOrNull(lng),
+      'sourceCrs': sourceCrs,
+      'accuracy': finiteOrNull(accuracy),
+      'speed': finiteOrNull(speed),
+      'altitude': finiteOrNull(altitude),
+      'provider': provider,
+      'sourceKey': sourceKey,
+    };
+  }
 }
 
 class TrackIngest {
@@ -222,10 +227,21 @@ class TrackIngest {
   String? _validate(TrackObservation o) {
     if (o.sourceKey.trim().isEmpty) return 'missing_source_key';
     if (o.capturedAtUtc <= 0) return 'invalid_captured_at';
-    if (o.lat != null && (o.lat! < -90 || o.lat! > 90)) return 'invalid_lat';
-    if (o.lng != null && (o.lng! < -180 || o.lng! > 180)) return 'invalid_lng';
-    if (o.accuracy != null && o.accuracy! < 0) return 'invalid_accuracy';
-    if (o.speed != null && o.speed! < 0) return 'invalid_speed';
+    // NaN 与 ±Infinity 不满足任何区间比较,必须显式判 isFinite,
+    // 否则会穿过范围检查被当成合法点入库。
+    if (o.lat != null && (!o.lat!.isFinite || o.lat! < -90 || o.lat! > 90)) {
+      return 'invalid_lat';
+    }
+    if (o.lng != null &&
+        (!o.lng!.isFinite || o.lng! < -180 || o.lng! > 180)) {
+      return 'invalid_lng';
+    }
+    if (o.accuracy != null && (!o.accuracy!.isFinite || o.accuracy! < 0)) {
+      return 'invalid_accuracy';
+    }
+    if (o.speed != null && (!o.speed!.isFinite || o.speed! < 0)) {
+      return 'invalid_speed';
+    }
     return null;
   }
 

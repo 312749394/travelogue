@@ -3,7 +3,8 @@
 /// 背景:2026-09-29 用户流程测试(NS-09)发现 `TrackIngest.appendBatch`
 /// 在单点校验前对整批做 `jsonEncode`,NaN 坐标直接抛异常拖垮整批;
 /// 且 `_validate` 的区间比较对 NaN 恒为 false,NaN 会被当成合法点入库。
-/// 修复:toJson 把非有限 double 转 null;_validate 显式判 isFinite。
+/// 修复:toJson 把非有限 double 编码为哨兵字符串('NaN'/'Infinity'/'-Infinity'),
+/// null 仍为 null,三者在幂等哈希中可区分;_validate 显式判 isFinite。
 library;
 
 import 'package:td_core/td_core.dart';
@@ -132,28 +133,30 @@ void main() {
   test('NaN 与 null 批次哈希可区分:同 batchId 不同输入抛 InvalidInput', () async {
     // 幂等审计:NaN 必须与 null 算出不同哈希,否则同 batchId 下
     // 会错误复用对方的缓存结果(接受/拒绝),绕过"同一 requestId 复用于不同输入"守卫。
+    // 注意两次提交除 lat 外完全相同(含 sourceKey),单独检验 NaN/null 的哈希区别。
     final token = await startSessionToken();
     // null 坐标是合法输入(缺失坐标),被接受。
     final ackNull = await m1.trackIngest
-        .appendBatch(token, [ob('k-null', lat: null)], 'batch-collide-1');
+        .appendBatch(token, [ob('k-same', lat: null)], 'batch-collide-1');
     expect(ackNull.batchError, isNull);
     expect(ackNull.accepted, 1);
-    // 同 batchId 提交 NaN:输入不同,必须抛 InvalidInput,而不是复用 null 批次的"已接受"结果。
+    // 同 batchId、同 sourceKey,仅 lat 从 null 换成 NaN:输入不同,
+    // 必须抛 InvalidInput,而不是复用 null 批次的"已接受"结果。
     expect(
       () => m1.trackIngest.appendBatch(
-          token, [ob('k-nan', lat: double.nan)], 'batch-collide-1'),
+          token, [ob('k-same', lat: double.nan)], 'batch-collide-1'),
       throwsA(isA<InvalidInput>()),
     );
 
-    // 反向:先 NaN(被拒),再用同 batchId 提交合法的 null 点:
+    // 反向:先 NaN(被拒),再用同 batchId、同 sourceKey 提交合法的 null 点:
     // 同样必须抛,而不是复用"已拒绝"结果把合法点误判为拒绝。
     final ackNan = await m1.trackIngest.appendBatch(
-        token, [ob('k-nan2', lat: double.nan)], 'batch-collide-2');
+        token, [ob('k-same2', lat: double.nan)], 'batch-collide-2');
     expect(ackNan.rejected, hasLength(1));
     expect(ackNan.rejected.first.reason, 'invalid_lat');
     expect(
       () => m1.trackIngest.appendBatch(
-          token, [ob('k-null2', lat: null)], 'batch-collide-2'),
+          token, [ob('k-same2', lat: null)], 'batch-collide-2'),
       throwsA(isA<InvalidInput>()),
     );
   });

@@ -39,17 +39,31 @@ class TrackObservation {
     required this.sourceKey,
   });
 
-  Map<String, Object?> toJson() => {
-        'capturedAtUtc': capturedAtUtc,
-        'lat': lat,
-        'lng': lng,
-        'sourceCrs': sourceCrs,
-        'accuracy': accuracy,
-        'speed': speed,
-        'altitude': altitude,
-        'provider': provider,
-        'sourceKey': sourceKey,
-      };
+  Map<String, Object?> toJson() {
+    // 非有限 double(NaN/±Infinity)无法 JSON 编码:编码为哨兵字符串。
+    // 注意不能转 null——null 与 NaN 必须可区分,否则同 batchId 下 NaN 批次
+    // 与 null 批次算出同一幂等哈希,会错误复用对方的缓存结果
+    // (completedResult 的"同一 requestId 复用于不同输入"守卫被绕过)。
+    // 本方法仅用于幂等哈希计算;校验仍看对象上的原始 double 值。
+    Object? finiteOrSentinel(double? v) {
+      if (v == null) return null;
+      if (v.isNaN) return 'NaN';
+      if (v == double.infinity) return 'Infinity';
+      if (v == double.negativeInfinity) return '-Infinity';
+      return v;
+    }
+    return {
+      'capturedAtUtc': capturedAtUtc,
+      'lat': finiteOrSentinel(lat),
+      'lng': finiteOrSentinel(lng),
+      'sourceCrs': sourceCrs,
+      'accuracy': finiteOrSentinel(accuracy),
+      'speed': finiteOrSentinel(speed),
+      'altitude': finiteOrSentinel(altitude),
+      'provider': provider,
+      'sourceKey': sourceKey,
+    };
+  }
 }
 
 class TrackIngest {
@@ -222,10 +236,21 @@ class TrackIngest {
   String? _validate(TrackObservation o) {
     if (o.sourceKey.trim().isEmpty) return 'missing_source_key';
     if (o.capturedAtUtc <= 0) return 'invalid_captured_at';
-    if (o.lat != null && (o.lat! < -90 || o.lat! > 90)) return 'invalid_lat';
-    if (o.lng != null && (o.lng! < -180 || o.lng! > 180)) return 'invalid_lng';
-    if (o.accuracy != null && o.accuracy! < 0) return 'invalid_accuracy';
-    if (o.speed != null && o.speed! < 0) return 'invalid_speed';
+    // NaN 与 ±Infinity 不满足任何区间比较,必须显式判 isFinite,
+    // 否则会穿过范围检查被当成合法点入库。
+    if (o.lat != null && (!o.lat!.isFinite || o.lat! < -90 || o.lat! > 90)) {
+      return 'invalid_lat';
+    }
+    if (o.lng != null &&
+        (!o.lng!.isFinite || o.lng! < -180 || o.lng! > 180)) {
+      return 'invalid_lng';
+    }
+    if (o.accuracy != null && (!o.accuracy!.isFinite || o.accuracy! < 0)) {
+      return 'invalid_accuracy';
+    }
+    if (o.speed != null && (!o.speed!.isFinite || o.speed! < 0)) {
+      return 'invalid_speed';
+    }
     return null;
   }
 

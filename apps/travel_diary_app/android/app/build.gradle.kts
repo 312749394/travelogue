@@ -34,9 +34,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        // 真机只用 arm64：过滤掉 armeabi-v7a / x86_64 的第三方 so
+        // é»è®¤åªä¿ç arm64-v8aï¼CI æ¨¡æå¨æµè¯é x86_64 æ¶å¯ç¨ ANDROID_ABI_FILTERS ç¯å¢åéè¦ç
         ndk {
-            abiFilters += "arm64-v8a"
+            val abis = System.getenv("ANDROID_ABI_FILTERS")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("arm64-v8a")
+            abiFilters += abis
         }
     }
 

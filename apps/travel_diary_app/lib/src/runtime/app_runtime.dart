@@ -42,7 +42,7 @@ class AppRuntime extends ChangeNotifier {
     m3.MediaStorage.jobKind,
     m3.MediaMatching.jobKind,
     m4.SuggestionEngine.jobKind,
-    m5.ExportFlow.jobKind,
+    ExportFlow.jobKind,
     BackupFlow.jobKind,
     RestoreFlow.jobKind,
     TripDeletionFlow.jobKind,

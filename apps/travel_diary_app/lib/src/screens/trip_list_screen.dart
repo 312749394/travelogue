@@ -340,14 +340,17 @@ class _LiveTripCard extends StatelessWidget {
       'blocked' => ('定位已中断，请重试', StatusTone.error, Icons.error_outline),
       _ => ('尚未开始位置记录', StatusTone.neutral, Icons.location_off_outlined),
     };
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _TripCover(
+    return Semantics(
+      button: true,
+      label: '打开旅行：${trip.title}',
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _TripCover(
               coverMediaId: trip.coverMediaId,
               height: responsivePhotoHeight(context, 230),
               overlay: Align(
@@ -421,6 +424,7 @@ class _LiveTripCard extends StatelessWidget {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -432,10 +436,13 @@ class _HistoryLiveCard extends StatelessWidget {
   const _HistoryLiveCard({required this.trip, required this.onOpen});
 
   @override
-  Widget build(BuildContext context) => Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '打开旅行：${trip.title}',
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onOpen,
           child: Row(
             children: [
               SizedBox(
@@ -483,6 +490,7 @@ class _HistoryLiveCard extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           ),
         ),
       );

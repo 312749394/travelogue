@@ -1,4 +1,4 @@
-name: Firebase Test Lab（Firebase 用最新真机包测试）
+name: Firebase Test Lab（Firebase 真机测试）
 
 on:
   workflow_dispatch:
@@ -63,4 +63,5 @@ jobs:
             --type robo \
             --app apk/app-debug.apk \
             --device model=panther,version=33 \
-            --timeout 5m
+            --timeout 5m \
+            --robo-directives text:旅行名称=Robo测试旅行,text:足迹标题=Robo足迹,text:地点名称=测试地点

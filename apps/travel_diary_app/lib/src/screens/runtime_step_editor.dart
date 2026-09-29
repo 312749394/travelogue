@@ -327,11 +327,14 @@ class _PhotoTile extends StatelessWidget {
     final path =
         item == null ? null : runtime.m3Module.files.thumbPath(item!.id);
     final file = path == null ? null : File(path);
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        onTap: onTap,
+    return Semantics(
+      button: true,
+      label: selected ? '已选择照片，点击取消选择' : '选择照片',
+      child: Material(
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          onTap: onTap,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -348,6 +351,7 @@ class _PhotoTile extends StatelessWidget {
                 ),
               ),
           ],
+          ),
         ),
       ),
     );

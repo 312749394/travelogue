@@ -1,20 +1,7 @@
-name: Build Android APK (debug)
+name: Build Test APK - x86_64（模拟器测试包）
 
 on:
   workflow_dispatch:
-    inputs:
-      flavor:
-        description: 'Build flavor (留空用默认)'
-        required: false
-        default: ''
-      smoke_test:
-        description: '是否跑模拟器冒烟测试（省额度，默认不跑）'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'false'
-          - 'true'
 
 jobs:
   build:
@@ -49,26 +36,14 @@ jobs:
       - name: Flutter pub get
         run: flutter pub get
 
-      - name: Build debug APK (arm64, for real devices)
-        run: flutter build apk --debug --target-platform android-arm64
-
-      - name: Upload APK (arm64)
-        uses: actions/upload-artifact@v4
-        with:
-          name: travel-diary-debug-apk
-          path: apps/travel_diary_app/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-
-      - name: Build debug APK (x86_64, for emulator smoke test)
-        if: ${{ inputs.smoke_test == 'true' }}
+      - name: Build debug APK (x86_64, for emulator)
         env:
           ANDROID_ABI_FILTERS: x86_64
         run: |
           flutter build apk --debug --target-platform android-x64
           cp build/app/outputs/flutter-apk/app-debug.apk /tmp/app-debug-x64.apk
 
-      - name: Upload APK (x86_64, for smoke test)
-        if: ${{ inputs.smoke_test == 'true' }}
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-debug-apk-x64
@@ -77,7 +52,6 @@ jobs:
 
   smoke-test:
     needs: build
-    if: ${{ inputs.smoke_test == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download x86_64 APK

@@ -170,6 +170,12 @@ class RecordingFlow {
           token: outcome.nativeSessionToken);
       if (changed) {
         _emitStateChanged(sessionId, tripId, 'starting', 'recording');
+        // blocked/starting 恢复为 recording 时,同 resume 一样关闭未结束的用户暂停缺口
+        // (暂停中被杀→重启→blocked→重试复用会话的路径)。
+        adb.db.execute(
+          "UPDATE recording_gap SET end_utc = ?, updated_at = ? WHERE session_id = ? AND reason = 'user_pause' AND end_utc IS NULL",
+          [now(), now(), sessionId],
+        );
       }
       return _completeOk(
           ctx.requestId, inputHash, sessionId, tripId, 'recording');

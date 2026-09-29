@@ -81,7 +81,10 @@ class RecordingRecovery {
             repairTo = 'recording';
           } else if (native == null) {
             kind = 'nativeMissingWhilePaused';
-            detail = '原生无会话而数据库 paused;不修复,等待用户决定(继续/关闭)';
+            detail = '暂停中进程被杀/重启,原生采集会话已消失;转 blocked,'
+                '用户点"重试记录"可复用会话重开采集'
+                '(直接 resume 会因子会话不存在而静默失败)';
+            repairTo = 'blocked';
           }
         case 'blocked':
           if (native != null) {

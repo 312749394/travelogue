@@ -1,4 +1,4 @@
-name: Build Test APK - x86_64（模拟器测试包）
+name: 测试包+虚拟机测试
 
 on:
   workflow_dispatch:

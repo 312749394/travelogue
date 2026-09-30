@@ -2,7 +2,11 @@ package com.localfirst.travel_diary.travel_diary_app
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
+import com.amap.api.maps.model.BitmapDescriptor
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -98,6 +102,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private data class SceneMarker(val point: LatLng, val kind: String, val label: String)
+
     private inner class TravelMapView(
         context: Context,
         viewId: Int,
@@ -116,11 +122,30 @@ class MainActivity : FlutterActivity() {
         private val routeOverlays = mutableListOf<Polyline>()
         private val markerOverlays = mutableListOf<Marker>()
 
+        private var sceneMarkers = emptyList<SceneMarker>()
+        private var hasFittedScene = false
+        private var dark = false
+        private val density = context.resources.displayMetrics.density
+        private val icons = mutableMapOf<String, BitmapDescriptor>()
+
         init {
             mapView.onCreate(null)
             mapView.onResume()
             map = mapView.map
             map.uiSettings.isZoomControlsEnabled = false
+            map.setOnCameraChangeListener(object : AMap.OnCameraChangeListener {
+                override fun onCameraChange(position: CameraPosition?) {}
+                override fun onCameraChangeFinish(position: CameraPosition?) { renderMarkers() }
+            })
+            map.setOnMarkerClickListener { marker ->
+                @Suppress("UNCHECKED_CAST")
+                val members = marker.getObject() as? List<SceneMarker>
+                if (members != null && members.size > 1 && map.cameraPosition.zoom < 20f) {
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(marker.position,
+                        (map.cameraPosition.zoom + 2f).coerceAtMost(20f)))
+                } else marker.showInfoWindow()
+                true
+            }
             map.setOnMapLoadedListener {
                 if (disposed) return@setOnMapLoadedListener
                 loaded = true
@@ -150,10 +175,13 @@ class MainActivity : FlutterActivity() {
             latestScene = null
             routeOverlays.clear()
             markerOverlays.clear()
+            sceneMarkers = emptyList()
             activeMaps.remove(this)
             channel.setMethodCallHandler(null)
             mapView.onPause()
             mapView.onDestroy()
+            icons.values.forEach { it.recycle() }
+            icons.clear()
         }
 
         fun resume() { if (!disposed) mapView.onResume() }
@@ -163,13 +191,14 @@ class MainActivity : FlutterActivity() {
         private fun renderScene(raw: Any?) {
             if (disposed || !loaded) return
             val scene = raw as? Map<*, *> ?: return
+            dark = scene["dark"] == true
+            val mapType = if (dark) AMap.MAP_TYPE_NIGHT else AMap.MAP_TYPE_NORMAL
+            if (map.mapType != mapType) map.mapType = mapType
             // AMap.clear() queues a global clear on the render thread. That
             // task can run after the new overlays have been added and erase
             // them. Remove only our previous handles, never the entire map.
             routeOverlays.forEach { it.remove() }
-            markerOverlays.forEach { it.remove() }
             routeOverlays.clear()
-            markerOverlays.clear()
             val boundsBuilder = LatLngBounds.Builder()
             pointCount = 0
             firstPoint = null
@@ -185,25 +214,91 @@ class MainActivity : FlutterActivity() {
                 if (points.size < 2) continue
                 val estimated = item["estimated"] == true
                 map.addPolyline(
-                    PolylineOptions().addAll(points).width(9f)
-                        .color(if (estimated) Color.rgb(190, 138, 40) else Color.rgb(31, 104, 80))
+                    PolylineOptions().addAll(points).width(3.5f * density)
+                        .color(if (estimated) Color.rgb(203, 155, 73) else if (dark) Color.rgb(125, 187, 162) else Color.rgb(45, 102, 87))
                         .setDottedLine(estimated),
                 )?.let { routeOverlays.add(it) }
             }
-            for (marker in scene["markers"] as? List<*> ?: emptyList<Any>()) {
-                val item = marker as? Map<*, *> ?: continue
-                val point = convertPoint(item["point"]) ?: continue
+            sceneMarkers = (scene["markers"] as? List<*> ?: emptyList<Any>()).mapNotNull { rawMarker ->
+                val item = rawMarker as? Map<*, *> ?: return@mapNotNull null
+                val point = convertPoint(item["point"]) ?: return@mapNotNull null
                 include(point)
-                map.addMarker(
-                    MarkerOptions().position(point).title(item["label"] as? String ?: "足迹")
-                        .icon(BitmapDescriptorFactory.defaultMarker(
-                            if (item["suggestion"] == true) BitmapDescriptorFactory.HUE_ORANGE
-                            else BitmapDescriptorFactory.HUE_GREEN,
-                        )),
-                )?.let { markerOverlays.add(it) }
+                SceneMarker(point, item["kind"] as? String ?: "step", item["label"] as? String ?: "足迹")
             }
             bounds = if (pointCount > 1) boundsBuilder.build() else null
-            if (loaded) fitCamera()
+            renderMarkers()
+            // Scene updates and zoom-dependent clustering must not reset a user's viewport.
+            if (!hasFittedScene && pointCount > 0) {
+                hasFittedScene = true
+                fitCamera()
+            }
+        }
+
+        private fun renderMarkers() {
+            if (disposed || !loaded) return
+            markerOverlays.forEach { it.remove() }
+            markerOverlays.clear()
+            val projected = sceneMarkers.map { marker ->
+                val point = map.projection.toScreenLocation(marker.point)
+                val priority = when (marker.kind) { "livePoint" -> 0; "step" -> 1; "stay" -> 2; else -> 3 }
+                ScreenMarker(point.x.toDouble(), point.y.toDouble(), priority, marker)
+            }
+            for (group in clusterMarkers(projected, 40.0 * density)) {
+                val item = group.anchor.value
+                val count = group.members.size
+                val title = if (count > 1) "附近 $count 个标记" else item.label
+                map.addMarker(MarkerOptions().position(item.point).anchor(.5f, .5f)
+                    .title(title).snippet(if (count > 1) group.members.take(4).joinToString(" · ") { it.label } else null)
+                    .icon(markerIcon(item.kind, count)).zIndex(if (item.kind == "livePoint") 10f else 5f))?.let {
+                    it.setObject(group.members.toList())
+                    markerOverlays.add(it)
+                }
+            }
+        }
+
+        private fun markerIcon(kind: String, count: Int): BitmapDescriptor {
+            val badge = if (count > 99) "99+" else count.toString()
+            val key = "$kind:$badge:$dark"
+            return icons.getOrPut(key) {
+                val bitmap = Bitmap.createBitmap((52 * density).toInt(), (52 * density).toInt(), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.scale(density, density)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                val color = when (kind) {
+                    "livePoint" -> Color.rgb(66, 147, 232)
+                    "step" -> if (dark) Color.rgb(230, 160, 128) else Color.rgb(180, 85, 45)
+                    "suggestion", "issue" -> Color.rgb(196, 145, 51)
+                    else -> if (dark) Color.rgb(125, 187, 162) else Color.rgb(45, 102, 87)
+                }
+                if (kind == "livePoint") {
+                    paint.color = Color.argb(45, 66, 147, 232)
+                    canvas.drawCircle(26f, 26f, 22f, paint)
+                }
+                paint.color = if (dark) Color.rgb(36, 40, 42) else Color.WHITE
+                canvas.drawCircle(26f, 26f, if (kind == "step") 13f else 10f, paint)
+                paint.color = color
+                canvas.drawCircle(26f, 26f, if (kind == "step") 10f else 7f, paint)
+                if (kind == "stay" || kind == "suggestion") {
+                    paint.color = if (dark) Color.rgb(36, 40, 42) else Color.WHITE
+                    canvas.drawCircle(26f, 26f, 3f, paint)
+                }
+                if (kind == "step") {
+                    paint.color = if (dark) Color.rgb(40, 29, 24) else Color.WHITE
+                    paint.strokeWidth = 2f
+                    canvas.drawLine(22f, 26f, 25f, 29f, paint)
+                    canvas.drawLine(25f, 29f, 30f, 23f, paint)
+                }
+                if (count > 1) {
+                    paint.color = if (dark) Color.rgb(236, 232, 225) else Color.rgb(46, 42, 38)
+                    canvas.drawCircle(39f, 12f, 11f, paint)
+                    paint.color = if (dark) Color.rgb(25, 28, 29) else Color.WHITE
+                    paint.textSize = if (count > 99) 9f else 11f
+                    paint.textAlign = Paint.Align.CENTER
+                    paint.isFakeBoldText = true
+                    canvas.drawText(badge, 39f, 12f - (paint.ascent() + paint.descent()) / 2, paint)
+                }
+                BitmapDescriptorFactory.fromBitmap(bitmap)
+            }
         }
 
         private fun convertPoint(raw: Any?): LatLng? {
@@ -221,14 +316,18 @@ class MainActivity : FlutterActivity() {
             mapView.post {
                 if (disposed) return@post
                 when {
+                    bounds != null && kotlin.math.abs(bounds!!.northeast.latitude - bounds!!.southwest.latitude) < .0005 &&
+                        kotlin.math.abs(bounds!!.northeast.longitude - bounds!!.southwest.longitude) < .0005 ->
+                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(firstPoint, 17f))
                     pointCount > 1 && bounds != null ->
-                        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 64))
+                        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, (40 * density).toInt()))
                     pointCount == 1 && firstPoint != null ->
-                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(firstPoint, 14f))
+                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(firstPoint, 16f))
                     else -> map.moveCamera(CameraUpdateFactory.newCameraPosition(
                         CameraPosition(LatLng(35.0, 104.0), 4f, 0f, 0f),
                     ))
                 }
+                renderMarkers()
             }
         }
     }

@@ -1,3 +1,4 @@
+import 'photo_viewer_screen.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -41,12 +42,12 @@ class TripDetailScreen extends StatelessWidget {
                         TextButton(
                           onPressed: () =>
                               Navigator.pushNamed(context, AppRoutes.review),
-                          child: const Text('整理 3'),
+                          child: Text('整理 3'),
                         ),
                         IconButton(
                           tooltip: '更多',
                           onPressed: () => AppSnack.show(context, '旅行操作菜单'),
-                          icon: const Icon(Icons.more_horiz_rounded),
+                          icon: Icon(Icons.more_horiz_rounded),
                         ),
                       ],
                     ),
@@ -213,14 +214,14 @@ class _RuntimeTripDetail extends StatelessWidget {
       ),
       bottomNavigationBar: detail.trip.phase == 'finished'
           ? Material(
-              color: AppColors.canvas,
+              color: Theme.of(context).scaffoldBackgroundColor,
               elevation: 0,
               child: SafeArea(
                 top: false,
                 minimum: const EdgeInsets.all(AppSpace.md),
                 child: JournalButton(
                   label: '添加足迹',
-                  icon: const Icon(Icons.add_rounded),
+                  icon: Icon(Icons.add_rounded),
                   onPressed: () {
                     runtime.beginNewStep();
                     Navigator.pushNamed(context, AppRoutes.stepEditor);
@@ -232,8 +233,8 @@ class _RuntimeTripDetail extends StatelessWidget {
               color: Theme.of(context).colorScheme.surface,
               elevation: 0,
               child: RecordingBar(
-                active: recording && hasFirstFix &&
-                    runtime.locationWarning == null,
+                active:
+                    recording && hasFirstFix && runtime.locationWarning == null,
                 statusText: recording
                     ? (runtime.locationWarning ??
                         (hasFirstFix ? '正在记录位置' : '等待首个定位点'))
@@ -349,8 +350,7 @@ class _JournalTimeline extends StatelessWidget {
                       children: [
                         for (final item in groups[date]!)
                           Padding(
-                            padding:
-                                const EdgeInsets.only(bottom: AppSpace.md),
+                            padding: const EdgeInsets.only(bottom: AppSpace.md),
                             child: _RuntimeTimelineItem(
                               item: item,
                               onOpen: () => onOpenItem(item),
@@ -417,25 +417,26 @@ class _EmptyTimeline extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.auto_stories_outlined,
                 size: 44,
                 color: AppColors.primary,
               ),
               const SizedBox(height: AppSpace.sm),
-              const Text(
+              Text(
                 '还没有足迹',
                 style: TextStyle(
                   fontFamily: 'JournalSerif',
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: AppSpace.xs),
-              const Text(
+              Text(
                 '添加此刻的地点和故事。',
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: AppSpace.md),
               JournalButton(
@@ -465,8 +466,7 @@ class _RuntimeTimelineItem extends StatelessWidget {
     // 时间线纵轴已由 _JournalTimeline 绘制,条目不再自带圆点竖线;
     // 时间收进卡片底部元信息行,状态用小圆点保留。
     final confirmed = step.status == 'confirmed';
-    final title =
-        step.title?.isNotEmpty == true ? step.title! : '未命名足迹';
+    final title = step.title?.isNotEmpty == true ? step.title! : '未命名足迹';
     final body = step.body?.isNotEmpty == true
         ? step.body!
         : (step.placeNameSnapshot ?? step.localDate);
@@ -482,13 +482,24 @@ class _RuntimeTimelineItem extends StatelessWidget {
             if (imageId != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.sm),
-                child: PolaroidPhoto(
-                  seed: step.id.hashCode,
-                  width: 140,
-                  showTape: true,
-                  image: MediaThumbnail(
-                    mediaId: imageId,
-                    cacheWidth: 600,
+                child: InkWell(
+                  onTap: () => PhotoViewerScreen.open(
+                      context,
+                      AppScope.of(context)
+                          .m4Module
+                          .query
+                          .getStep(step.id)
+                          .media
+                          .map((m) => m.mediaId)
+                          .toList()),
+                  child: PolaroidPhoto(
+                    seed: step.id.hashCode,
+                    width: 140,
+                    showTape: true,
+                    image: MediaThumbnail(
+                      mediaId: imageId,
+                      cacheWidth: 600,
+                    ),
                   ),
                 ),
               ),
@@ -499,18 +510,18 @@ class _RuntimeTimelineItem extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'JournalSerif',
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.arrow_outward_rounded,
                   size: 19,
-                  color: AppColors.muted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ],
             ),
@@ -519,9 +530,9 @@ class _RuntimeTimelineItem extends StatelessWidget {
               body,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: AppColors.muted,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),
@@ -542,17 +553,17 @@ class _RuntimeTimelineItem extends StatelessWidget {
                 const SizedBox(width: AppSpace.xs),
                 Text(
                   time,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.muted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 if (item.mediaCount > 1)
                   Text(
                     ' · ${item.mediaCount} 张照片',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.muted,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
               ],
@@ -585,7 +596,7 @@ class _DateSelector extends StatelessWidget {
         IconButton(
           tooltip: '前一天',
           onPressed: () {},
-          icon: const Icon(Icons.chevron_left_rounded),
+          icon: Icon(Icons.chevron_left_rounded),
         ),
         Column(
           children: [
@@ -601,7 +612,7 @@ class _DateSelector extends StatelessWidget {
         IconButton(
           tooltip: '后一天',
           onPressed: () {},
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: Icon(Icons.chevron_right_rounded),
         ),
       ],
     );
@@ -619,54 +630,54 @@ class _ConfirmedTimelineItem extends StatelessWidget {
       button: true,
       label: '打开已确认足迹',
       child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onOpen,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '西湖',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        const StatusPill(
-                          '已确认',
-                          tone: StatusTone.success,
-                          icon: Icons.check_rounded,
-                        ),
-                      ],
+                    Expanded(
+                      child: Text(
+                        '西湖',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
-                    const SizedBox(height: AppSpace.sm),
-                    const Row(
-                      children: [
-                        Expanded(
-                          child: ScenicPhoto(
-                            mood: ScenicMood.westLake,
-                            height: 112,
-                          ),
-                        ),
-                        SizedBox(width: AppSpace.xs),
-                        Expanded(
-                          child: ScenicPhoto(
-                            mood: ScenicMood.willow,
-                            height: 112,
-                          ),
-                        ),
-                      ],
+                    const StatusPill(
+                      '已确认',
+                      tone: StatusTone.success,
+                      icon: Icons.check_rounded,
                     ),
-                    const SizedBox(height: AppSpace.sm),
-                    const Text('沿着湖边走，风里都是桂花香。'),
                   ],
                 ),
-              ),
+                const SizedBox(height: AppSpace.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ScenicPhoto(
+                        mood: ScenicMood.westLake,
+                        height: 112,
+                      ),
+                    ),
+                    SizedBox(width: AppSpace.xs),
+                    Expanded(
+                      child: ScenicPhoto(
+                        mood: ScenicMood.willow,
+                        height: 112,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text('沿着湖边走，风里都是桂花香。'),
+              ],
             ),
           ),
+        ),
+      ),
     );
   }
 }
@@ -685,7 +696,7 @@ class _MoveRow extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(width: AppSpace.xs),
-          const Text('步行 · 2.6 km'),
+          Text('步行 · 2.6 km'),
         ],
       ),
     );
@@ -700,41 +711,41 @@ class _SuggestionTimelineItem extends StatelessWidget {
   Widget build(BuildContext context) {
     // 静态演示也走左侧纵轴布局:时间轴与日期印章由外层统一绘制,这里只出卡片。
     return Container(
-            padding: const EdgeInsets.all(AppSpace.md),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF322914)
-                  : AppColors.amberSoft.withValues(alpha: .58),
-              border: Border.all(color: AppColors.amber, width: 1.3),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '发现一处停留',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    const StatusPill('待确认', tone: StatusTone.pending),
-                  ],
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF322914)
+            : AppColors.amberSoft.withValues(alpha: .58),
+        border: Border.all(color: AppColors.amber, width: 1.3),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '发现一处停留',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: AppSpace.xs),
-                const Text('北山街'),
-                const Text('停留 35 分钟'),
-                const SizedBox(height: AppSpace.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                    onPressed: onReview,
-                    child: const Text('查看并确认'),
-                  ),
-                ),
-              ],
+              ),
+              const StatusPill('待确认', tone: StatusTone.pending),
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text('北山街'),
+          Text('停留 35 分钟'),
+          const SizedBox(height: AppSpace.sm),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: onReview,
+              child: Text('查看并确认'),
             ),
+          ),
+        ],
+      ),
     );
   }
 }

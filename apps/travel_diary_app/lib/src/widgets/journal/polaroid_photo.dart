@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
 import 'washi_tape.dart';
 
 /// 拍立得照片：白边（下边更宽留 caption）、轻微倾斜、暖阴影、可选和纸胶带。
@@ -36,9 +35,9 @@ class PolaroidPhoto extends StatelessWidget {
           Container(
             width: width,
             // 拍立得：下边更宽，留 caption 位
-            padding: EdgeInsets.fromLTRB(8, 8, 8, caption == null ? 16 : 10),
+            padding: EdgeInsets.fromLTRB(6, 6, 6, caption == null ? 10 : 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(borderRadius),
               boxShadow: const [
                 BoxShadow(
@@ -62,9 +61,9 @@ class PolaroidPhoto extends StatelessWidget {
                       caption!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         height: 1.2,
                       ),
                     ),

@@ -28,6 +28,17 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
   MethodChannel? _viewChannel;
   Timer? _loadTimer;
   bool _loaded = false;
+  Brightness? _brightness;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Theme.of(context).brightness;
+    if (_brightness != next) {
+      _brightness = next;
+      unawaited(_updateScene());
+    }
+  }
 
   @override
   void initState() {
@@ -123,6 +134,7 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
   }
 
   Map<String, Object?> _scenePayload() => {
+        'dark': Theme.of(context).brightness == Brightness.dark,
         'routes': [
           for (final route in widget.scene.routes)
             {
@@ -137,7 +149,7 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
             {
               'point': [marker.coordinate.lat, marker.coordinate.lng],
               'label': marker.label,
-              'suggestion': marker.kind == MapFeatureKind.suggestion,
+              'kind': marker.kind.name,
             },
         ],
       };

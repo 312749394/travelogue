@@ -53,12 +53,12 @@ class _LaunchMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
     return CustomPaint(
       size: const Size(88, 88),
       painter: _LaunchMarkPainter(
-        background: dark ? const Color(0xFFA9CEDF) : AppColors.primary,
-        routeColor: dark ? const Color(0xFF17313F) : Colors.white,
+        background: colors.primary,
+        routeColor: colors.onPrimary,
       ),
     );
   }

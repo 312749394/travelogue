@@ -49,7 +49,7 @@ class TripListScreen extends StatelessWidget {
                           tooltip: '设置',
                           onPressed: () =>
                               AppSnack.show(context, '设置页将在下一批界面中接入'),
-                          icon: const Icon(Icons.settings_outlined, size: 28),
+                          icon: Icon(Icons.settings_outlined, size: 28),
                         ),
                       ],
                     ),
@@ -63,13 +63,12 @@ class TripListScreen extends StatelessWidget {
                     const SizedBox(height: AppSpace.xxl),
                     Row(
                       children: [
-                        const Expanded(child: SectionLabel('过往旅行')),
+                        Expanded(child: SectionLabel('过往旅行')),
                         TextButton.icon(
                           onPressed: () => AppSnack.show(context, '已显示全部过往旅行'),
                           iconAlignment: IconAlignment.end,
-                          icon:
-                              const Icon(Icons.chevron_right_rounded, size: 20),
-                          label: const Text('全部'),
+                          icon: Icon(Icons.chevron_right_rounded, size: 20),
+                          label: Text('全部'),
                         ),
                       ],
                     ),
@@ -147,7 +146,7 @@ class TripListScreen extends StatelessWidget {
                     }
                   }
                 },
-                child: const Text('开始记录'),
+                child: Text('开始记录'),
               ),
             ],
           ),
@@ -206,7 +205,7 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                           tooltip: '设置与数据',
                           onPressed: () =>
                               Navigator.pushNamed(context, AppRoutes.settings),
-                          icon: const Icon(Icons.settings_outlined, size: 28),
+                          icon: Icon(Icons.settings_outlined, size: 28),
                         ),
                       ],
                     ),
@@ -236,7 +235,7 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                         const SizedBox(height: AppSpace.lg),
                         Row(
                           children: [
-                            const Expanded(child: SectionLabel('过往旅行')),
+                            Expanded(child: SectionLabel('过往旅行')),
                             if (history.length > 2 && !_showAllHistory)
                               Padding(
                                 padding:
@@ -248,9 +247,9 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                                     padding: EdgeInsets.zero,
                                   ),
                                   iconAlignment: IconAlignment.end,
-                                  icon: const Icon(Icons.chevron_right_rounded,
+                                  icon: Icon(Icons.chevron_right_rounded,
                                       size: 20),
-                                  label: const Text('全部'),
+                                  label: Text('全部'),
                                 ),
                               ),
                           ],
@@ -298,7 +297,7 @@ class _EmptyTrips extends StatelessWidget {
             const SizedBox(height: AppSpace.md),
             Text('记住一段旅程', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: AppSpace.xs),
-            const Text('位置、照片和故事只保存在你的设备上。'),
+            Text('位置、照片和故事只保存在你的设备上。'),
           ],
         ),
       ),
@@ -312,7 +311,7 @@ class _CreateTripBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: AppColors.canvas,
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(
@@ -323,7 +322,7 @@ class _CreateTripBar extends StatelessWidget {
           ),
           child: JournalButton(
             label: '新建旅行',
-            icon: const Icon(Icons.add_rounded),
+            icon: Icon(Icons.add_rounded),
             onPressed: onCreate,
           ),
         ),
@@ -346,10 +345,16 @@ class _LiveTripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = trip.recordingState;
     final (status, tone, icon) = switch (state) {
-      'recording' when locationWarning != null =>
-        (locationWarning!, StatusTone.error, Icons.error_outline),
-      'recording' when !hasFirstFix =>
-        ('等待首个定位点', StatusTone.pending, Icons.location_searching),
+      'recording' when locationWarning != null => (
+          locationWarning!,
+          StatusTone.error,
+          Icons.error_outline
+        ),
+      'recording' when !hasFirstFix => (
+          '等待首个定位点',
+          StatusTone.pending,
+          Icons.location_searching
+        ),
       'recording' => ('正在记录位置', StatusTone.success, Icons.circle),
       'paused' => ('记录已暂停', StatusTone.pending, Icons.pause_circle_outline),
       'blocked' => ('定位已中断，请重试', StatusTone.error, Icons.error_outline),
@@ -384,20 +389,20 @@ class _LiveTripCard extends StatelessWidget {
                         trip.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'JournalSerif',
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: AppSpace.xs),
                       Text(
                         _tripDates(trip),
                         maxLines: 2,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.muted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: AppSpace.sm),
@@ -472,29 +477,29 @@ class _HistoryLiveCard extends StatelessWidget {
                       trip.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'JournalSerif',
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: AppSpace.xxs),
                     Text(
                       _tripDates(trip),
                       maxLines: 2,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.muted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
-                color: AppColors.muted,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ],
           ),
@@ -565,8 +570,8 @@ class _ActiveTripCard extends StatelessWidget {
                           ),
                         ),
                         iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                        label: const Text('查看旅行'),
+                        icon: Icon(Icons.chevron_right_rounded, size: 18),
+                        label: Text('查看旅行'),
                       ),
                     ],
                   ),
@@ -632,7 +637,7 @@ class _HistoryTripCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, size: 20),
+                    Icon(Icons.chevron_right_rounded, size: 20),
                   ],
                 ),
               ),

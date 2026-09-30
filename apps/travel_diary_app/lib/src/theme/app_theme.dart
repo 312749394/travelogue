@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'journal_transitions.dart';
+
 abstract final class AppColors {
   // 暖纸手账风（2026-09-30 定稿）
   static const canvas = Color(0xFFFAF6EE); // 暖纸底
@@ -16,10 +18,10 @@ abstract final class AppColors {
   static const greenSoft = Color(0xFFE5F2EA);
   static const amber = Color(0xFF8B5A26);
   static const amberSoft = Color(0xFFFFF1DC);
-  static const darkCanvas = Color(0xFF2A2320); // 暖深底
-  static const darkSurface = Color(0xFF38302A);
-  static const darkInk = Color(0xFFF5EDE0); // 奶油文字
-  static const darkPrimary = Color(0xFFE8A33D); // 琥珀主色
+  static const darkCanvas = Color(0xFF191C1D); // 暖深底
+  static const darkSurface = Color(0xFF24282A);
+  static const darkInk = Color(0xFFECE8E1); // 奶油文字
+  static const darkPrimary = Color(0xFFE6A080); // 琥珀主色
 }
 
 abstract final class AppSpace {
@@ -49,13 +51,16 @@ abstract final class AppTheme {
       brightness: brightness,
       primary: dark ? AppColors.darkPrimary : AppColors.primary,
       onPrimary: dark ? const Color(0xFF2A1A10) : Colors.white,
-      primaryContainer: dark ? const Color(0xFF4A3520) : AppColors.primarySoft,
-      onPrimaryContainer:
-          dark ? const Color(0xFFF5EDE0) : AppColors.primary,
+      primaryContainer: dark ? const Color(0xFF48352E) : AppColors.primarySoft,
+      onPrimaryContainer: dark ? const Color(0xFFECE8E1) : AppColors.primary,
+      surfaceContainerHighest:
+          dark ? const Color(0xFF303638) : const Color(0xFFF0EAE0),
+      surfaceContainerLow:
+          dark ? const Color(0xFF202426) : const Color(0xFFF5F0E7),
       surface: dark ? AppColors.darkSurface : AppColors.surface,
       onSurface: dark ? AppColors.darkInk : AppColors.ink,
-      onSurfaceVariant: dark ? const Color(0xFFC4B49E) : AppColors.muted,
-      outline: dark ? const Color(0xFF6B5D4C) : AppColors.border,
+      onSurfaceVariant: dark ? const Color(0xFFB9B5AE) : AppColors.muted,
+      outline: dark ? const Color(0xFF42484A) : AppColors.border,
       error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFA02D26),
     );
     final base = ThemeData(
@@ -70,6 +75,13 @@ abstract final class AppTheme {
       displayColor: scheme.onSurface,
     );
     return base.copyWith(
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: JournalPageTransitionsBuilder(),
+        TargetPlatform.iOS: JournalPageTransitionsBuilder(),
+        TargetPlatform.windows: JournalPageTransitionsBuilder(),
+        TargetPlatform.macOS: JournalPageTransitionsBuilder(),
+        TargetPlatform.linux: JournalPageTransitionsBuilder(),
+      }),
       textTheme: text.copyWith(
         displaySmall: text.displaySmall?.copyWith(
           fontFamily: 'JournalSerif',
@@ -91,6 +103,8 @@ abstract final class AppTheme {
         bodyMedium: text.bodyMedium?.copyWith(height: 1.4),
       ),
       dividerColor: scheme.outline,
+      dividerTheme:
+          DividerThemeData(color: scheme.outline.withValues(alpha: .6)),
       cardTheme: CardThemeData(
         elevation: 0,
         // 暖柔阴影代替硬边框
@@ -106,7 +120,8 @@ abstract final class AppTheme {
           minimumSize: const Size(48, 52),
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          textStyle: text.labelLarge
+              ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(26),
           ),
@@ -116,7 +131,8 @@ abstract final class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: scheme.primary,
           minimumSize: const Size(48, 48),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: text.labelLarge
+              ?.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(

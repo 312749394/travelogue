@@ -23,33 +23,42 @@ class JournalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(borderRadius);
-    final card = Stack(
-      children: [
-        Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: radius,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1F8A6B4A), // 暖棕 12%
-                blurRadius: 16,
-                offset: Offset(0, 6),
-              ),
-            ],
+    // 底色由 Material 绘制(而非 DecoratedBox),让卡片内的 ListTile/SwitchListTile
+    // 能找到 Material 祖先来画 ink 水波纹,避免"ink splashes may be invisible"断言。
+    // 阴影留在外层透明容器上,视觉与之前完全一致。
+    final card = Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1F8A6B4A), // 暖棕 12%
+            blurRadius: 16,
+            offset: Offset(0, 6),
           ),
-          child: child,
-        ),
-        // 纸张纹理浮层：极淡的纤维与斑点，盖在内容上才有"纸"的感觉
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ClipRRect(
-              borderRadius: radius,
-              child: const CustomPaint(painter: _PaperGrainPainter()),
+        ],
+      ),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            Padding(
+              padding: padding,
+              child: child,
             ),
-          ),
+            // 纸张纹理浮层：极淡的纤维与斑点，盖在内容上才有"纸"的感觉
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: const CustomPaint(painter: _PaperGrainPainter()),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
     if (onTap == null) return card;
     return Material(

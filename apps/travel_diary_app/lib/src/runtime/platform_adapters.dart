@@ -35,6 +35,8 @@ class FlutterLocationAdapter implements LocationAdapter {
 typedef PositionSink = Future<void> Function(String token, Position position);
 typedef PositionStreamFactory = Stream<Position> Function(
     LocationSettings settings);
+typedef CurrentPositionFactory = Future<Position> Function(
+    LocationSettings settings);
 
 /// 看门狗超时错误:录制中,但定位流长时间无回调也无错误,疑似原生侧静默死亡。
 /// 由 [FlutterNativeCollector] 的看门狗定时器合成,复用已有的退避重订阅链路。
@@ -55,6 +57,7 @@ class FlutterNativeCollector implements NativeCollector {
   static const _watchdogSilenceLimit = Duration(minutes: 10);
 
   final PositionStreamFactory _positionStream;
+  final CurrentPositionFactory _currentPosition;
   final Duration Function(int attempt) _retryDelay;
   final Map<String, CollectorNativeStatus> _statuses = {};
   StreamSubscription<Position>? _subscription;
@@ -76,9 +79,14 @@ class FlutterNativeCollector implements NativeCollector {
 
   FlutterNativeCollector({
     PositionStreamFactory? positionStream,
+    CurrentPositionFactory? currentPosition,
     Duration Function(int attempt)? retryDelay,
   })  : _positionStream = positionStream ??
             ((settings) => Geolocator.getPositionStream(
+                  locationSettings: settings,
+                )),
+        _currentPosition = currentPosition ??
+            ((settings) => Geolocator.getCurrentPosition(
                   locationSettings: settings,
                 )),
         _retryDelay = retryDelay ??
@@ -190,6 +198,31 @@ class FlutterNativeCollector implements NativeCollector {
 
   @override
   CollectorNativeStatus? statusOf(String operationId) => _statuses[operationId];
+
+  /// M1 写入会话 token 后再取首点，避免流的首次回调早于会话提交。
+  /// 单次请求失败不停止持续定位流，后者仍可补上首点。
+  Future<void> primeFirstFix(String token) async {
+    if (_activeToken != token) return;
+    final generation = _generation;
+    try {
+      final position = await _currentPosition(const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 30),
+      ));
+      if (_activeToken != token || generation != _generation) return;
+      _lastPositionAt = DateTime.now();
+      _watchdogFired = false;
+      _pendingDelivery = _pendingDelivery.then(
+        (_) => _deliver(token, generation, position),
+        onError: (_) {},
+      );
+      await _pendingDelivery;
+    } catch (error) {
+      if (_activeToken == token && generation == _generation) {
+        _safeNotify(() => onTemporaryError?.call(error));
+      }
+    }
+  }
 
   LocationSettings _settings(CollectorConfig config) {
     final interval = Duration(milliseconds: config.intervalMs ?? 300000);

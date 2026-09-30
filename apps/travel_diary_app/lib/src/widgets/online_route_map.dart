@@ -40,16 +40,19 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scene.tripId != widget.scene.tripId ||
         oldWidget.scene.revision != widget.scene.revision) {
-      final channel = _viewChannel;
-      if (channel != null) {
-        // 原生地图可能尚未就绪或已被释放:setScene 失败只丢弃,
-        // 不能让未处理的异步异常触发红屏。
-        unawaited(
-          channel
-              .invokeMethod<void>('setScene', _scenePayload())
-              .then<void>((_) {}, onError: (_) {}),
-        );
-      }
+      unawaited(_updateScene());
+    }
+  }
+
+  Future<void> _updateScene() async {
+    final channel = _viewChannel;
+    if (_state != _MapState.online || channel == null) return;
+    try {
+      await channel.invokeMethod<void>('setScene', _scenePayload());
+    } catch (_) {
+      if (!mounted || _viewChannel != channel) return;
+      _loadTimer?.cancel();
+      setState(() => _state = _MapState.unavailable);
     }
   }
 
@@ -140,27 +143,49 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
       };
 
   Future<void> _onViewCreated(int id) async {
+    if (!mounted || _state != _MapState.online) return;
     _viewChannel?.setMethodCallHandler(null);
     final channel = MethodChannel('travel_diary/amap_route_map_$id');
     _viewChannel = channel;
+    setState(() => _loaded = false);
     channel.setMethodCallHandler((call) async {
-      if (call.method == 'loaded' && mounted) {
-        _loadTimer?.cancel();
-        setState(() => _loaded = true);
+      if (call.method == 'loaded') {
+        await _onMapLoaded(channel);
       }
     });
     _loadTimer?.cancel();
     _loadTimer = Timer(const Duration(seconds: 20), () {
-      if (mounted && !_loaded) setState(() => _state = _MapState.unavailable);
+      if (mounted && _viewChannel == channel && !_loaded) {
+        setState(() => _state = _MapState.unavailable);
+      }
     });
     try {
-      if (await channel.invokeMethod<bool>('status') == true && mounted) {
-        _loadTimer?.cancel();
-        setState(() => _loaded = true);
+      // Widget data may change while the native view is being created.
+      await _updateScene();
+      if (!mounted || _viewChannel != channel || _state != _MapState.online) {
+        return;
+      }
+      if (await channel.invokeMethod<bool>('status') == true) {
+        await _onMapLoaded(channel);
       }
     } catch (_) {
-      if (mounted) setState(() => _state = _MapState.unavailable);
+      if (mounted && _viewChannel == channel) {
+        _loadTimer?.cancel();
+        setState(() => _state = _MapState.unavailable);
+      }
     }
+  }
+
+  Future<void> _onMapLoaded(MethodChannel channel) async {
+    if (!mounted || _viewChannel != channel || _state != _MapState.online) {
+      return;
+    }
+    await _updateScene();
+    if (!mounted || _viewChannel != channel || _state != _MapState.online) {
+      return;
+    }
+    _loadTimer?.cancel();
+    setState(() => _loaded = true);
   }
 
   @override

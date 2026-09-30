@@ -15,7 +15,9 @@ import com.amap.api.maps.model.BitmapDescriptorFactory
 import com.amap.api.maps.model.CameraPosition
 import com.amap.api.maps.model.LatLng
 import com.amap.api.maps.model.LatLngBounds
+import com.amap.api.maps.model.Marker
 import com.amap.api.maps.model.MarkerOptions
+import com.amap.api.maps.model.Polyline
 import com.amap.api.maps.model.PolylineOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -107,9 +109,12 @@ class MainActivity : FlutterActivity() {
         private val map: AMap
         private var disposed = false
         private var loaded = false
+        private var latestScene: Map<*, *>? = args as? Map<*, *>
         private var bounds: LatLngBounds? = null
         private var firstPoint: LatLng? = null
         private var pointCount = 0
+        private val routeOverlays = mutableListOf<Polyline>()
+        private val markerOverlays = mutableListOf<Marker>()
 
         init {
             mapView.onCreate(null)
@@ -117,21 +122,24 @@ class MainActivity : FlutterActivity() {
             map = mapView.map
             map.uiSettings.isZoomControlsEnabled = false
             map.setOnMapLoadedListener {
+                if (disposed) return@setOnMapLoadedListener
                 loaded = true
-                fitCamera()
+                // The SDK can clear overlays while initializing. Draw the latest
+                // scene only after it is ready, including updates received early.
+                renderScene(latestScene)
                 channel.invokeMethod("loaded", null)
             }
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(loaded)
                     "setScene" -> {
-                        renderScene(call.arguments)
+                        latestScene = call.arguments as? Map<*, *> ?: latestScene
+                        if (loaded && !disposed) renderScene(latestScene)
                         result.success(null)
                     }
                     else -> result.notImplemented()
                 }
             }
-            renderScene(args)
         }
 
         override fun getView(): View = mapView
@@ -139,6 +147,9 @@ class MainActivity : FlutterActivity() {
         override fun dispose() {
             if (disposed) return
             disposed = true
+            latestScene = null
+            routeOverlays.clear()
+            markerOverlays.clear()
             activeMaps.remove(this)
             channel.setMethodCallHandler(null)
             mapView.onPause()
@@ -150,8 +161,15 @@ class MainActivity : FlutterActivity() {
         fun saveState(outState: Bundle) { if (!disposed) mapView.onSaveInstanceState(outState) }
 
         private fun renderScene(raw: Any?) {
+            if (disposed || !loaded) return
             val scene = raw as? Map<*, *> ?: return
-            map.clear()
+            // AMap.clear() queues a global clear on the render thread. That
+            // task can run after the new overlays have been added and erase
+            // them. Remove only our previous handles, never the entire map.
+            routeOverlays.forEach { it.remove() }
+            markerOverlays.forEach { it.remove() }
+            routeOverlays.clear()
+            markerOverlays.clear()
             val boundsBuilder = LatLngBounds.Builder()
             pointCount = 0
             firstPoint = null
@@ -170,7 +188,7 @@ class MainActivity : FlutterActivity() {
                     PolylineOptions().addAll(points).width(9f)
                         .color(if (estimated) Color.rgb(190, 138, 40) else Color.rgb(31, 104, 80))
                         .setDottedLine(estimated),
-                )
+                )?.let { routeOverlays.add(it) }
             }
             for (marker in scene["markers"] as? List<*> ?: emptyList<Any>()) {
                 val item = marker as? Map<*, *> ?: continue
@@ -182,7 +200,7 @@ class MainActivity : FlutterActivity() {
                             if (item["suggestion"] == true) BitmapDescriptorFactory.HUE_ORANGE
                             else BitmapDescriptorFactory.HUE_GREEN,
                         )),
-                )
+                )?.let { markerOverlays.add(it) }
             }
             bounds = if (pointCount > 1) boundsBuilder.build() else null
             if (loaded) fitCamera()

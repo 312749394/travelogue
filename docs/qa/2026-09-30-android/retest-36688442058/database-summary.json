@@ -1,0 +1,118 @@
+{
+  "integrity": "ok",
+  "counts": {
+    "_schema_migrations": 6,
+    "job": 45,
+    "cmd_dedupe": 24,
+    "trip": 4,
+    "recording_session": 4,
+    "raw_track_point": 11,
+    "recording_gap": 4,
+    "import_source": 0,
+    "track_ingest_watermark": 4,
+    "analysis_run": 11,
+    "current_analysis": 4,
+    "stay": 2,
+    "segment": 2,
+    "track_issue": 1,
+    "track_correction": 0,
+    "pending_range": 0,
+    "media_asset": 1,
+    "managed_media": 1,
+    "match_candidate": 1,
+    "match_decision": 1,
+    "m3_cmd_dedupe": 1,
+    "step_suggestion": 0,
+    "suggestion_decision": 0,
+    "step": 3,
+    "step_source_link": 0,
+    "step_media": 1,
+    "tag": 0,
+    "step_tag": 0,
+    "m4_cmd_dedupe": 12,
+    "place": 0,
+    "place_query_cache": 0,
+    "recap_definition": 2,
+    "export_record": 4,
+    "m5_cmd_dedupe": 2,
+    "settings": 1,
+    "privacy_zone": 0,
+    "backup_record": 2,
+    "restore_record": 0,
+    "m6_cmd_dedupe": 2
+  },
+  "trips": [
+    {
+      "title": "QA-20260930-FirstFix",
+      "phase": "finished",
+      "revision": 3,
+      "points": 3
+    },
+    {
+      "title": "QA-Direct",
+      "phase": "finished",
+      "revision": 2,
+      "points": 4
+    },
+    {
+      "title": "QA-History",
+      "phase": "finished",
+      "revision": 2,
+      "points": 1
+    },
+    {
+      "title": "QA-Fix-Recheck",
+      "phase": "finished",
+      "revision": 2,
+      "points": 3
+    }
+  ],
+  "sessions": [
+    {
+      "state": "stopped",
+      "desired_state": "stopped",
+      "mode": "sparse",
+      "last_persisted_seq": 3,
+      "blocked_reason": "permission:denied"
+    },
+    {
+      "state": "stopped",
+      "desired_state": "stopped",
+      "mode": "sparse",
+      "last_persisted_seq": 7,
+      "blocked_reason": "recovery:nativeMissingWhilePaused"
+    },
+    {
+      "state": "stopped",
+      "desired_state": "stopped",
+      "mode": "sparse",
+      "last_persisted_seq": 8,
+      "blocked_reason": null
+    },
+    {
+      "state": "stopped",
+      "desired_state": "stopped",
+      "mode": "sparse",
+      "last_persisted_seq": 11,
+      "blocked_reason": null
+    }
+  ],
+  "gaps": [
+    {
+      "reason": "user_pause",
+      "still_open": 0
+    },
+    {
+      "reason": "user_pause",
+      "still_open": 0
+    },
+    {
+      "reason": "user_pause",
+      "still_open": 0
+    },
+    {
+      "reason": "user_pause",
+      "still_open": 0
+    }
+  ]
+}

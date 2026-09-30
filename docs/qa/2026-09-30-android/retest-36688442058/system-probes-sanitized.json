@@ -1,0 +1,282 @@
+[
+  {
+    "label": "before-screenoff",
+    "timeUtc": "2026-09-30T08:44:40.983532+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x1",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=true"
+    ],
+    "wakeLockHeld": true,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "screenoff-start",
+    "timeUtc": "2026-09-30T08:44:42.931742+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x1",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=true"
+    ],
+    "wakeLockHeld": true,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "screenoff-two-minute",
+    "timeUtc": "2026-09-30T08:47:43.307724+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x41",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=true"
+    ],
+    "wakeLockHeld": true,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "screenoff-five-minute",
+    "timeUtc": "2026-09-30T08:50:05.172735+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x40",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": true,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "screenoff-seven-minute",
+    "timeUtc": "2026-09-30T08:52:26.769106+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x40",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": true,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "screenoff-ten-minute",
+    "timeUtc": "2026-09-30T08:55:22.303238+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x40",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": true,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "screenoff-fifteen-minute",
+    "timeUtc": "2026-09-30T09:00:00.162981+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x40",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": true,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "wake-only",
+    "timeUtc": "2026-09-30T09:00:18.192611+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x0",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": true,
+    "foregroundServiceTrue": true,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "foreground-after-screenoff",
+    "timeUtc": "2026-09-30T09:00:54.860026+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Dozing",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x40",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "recovered-after-unlock",
+    "timeUtc": "2026-09-30T09:02:36.288316+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x0",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": true
+  },
+  {
+    "label": "after-user-unlock",
+    "timeUtc": "2026-09-30T09:04:07.672254+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x0",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "manual-resume",
+    "timeUtc": "2026-09-30T09:09:10.714577+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x1",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=true"
+    ],
+    "wakeLockHeld": true,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "final",
+    "timeUtc": "2026-09-30T09:13:56.022936+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x1",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=true"
+    ],
+    "wakeLockHeld": true,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  },
+  {
+    "label": "cleanup",
+    "timeUtc": "2026-09-30T09:14:44.472742+00:00",
+    "lowPower": "0",
+    "locationEnabled": "true",
+    "processAlive": true,
+    "powerFlags": [
+      "mWakefulness=Awake",
+      "mIsPowered=true",
+      "mBatteryLevel=100",
+      "mWakeLockSummary=0x0",
+      "mDeviceIdleMode=false",
+      "mHoldingWakeLockSuspendBlocker=false"
+    ],
+    "wakeLockHeld": false,
+    "wakeLockForceReleased": false,
+    "foregroundServiceTrue": false,
+    "foregroundServiceFalse": false,
+    "appLocationRequestInactive": false
+  }
+]

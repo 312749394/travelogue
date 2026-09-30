@@ -1,0 +1,95 @@
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.542849Z", "event": "permissionChecked", "reason": "permissionGranted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.546471Z", "event": "collectorStart", "intervalMs": 300000, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.549450Z", "event": "streamSubscribed", "attempt": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.555021Z", "event": "collectorStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.557169Z", "event": "firstFixRequested", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.558605Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.559002Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.651366Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.679139Z", "event": "firstFixReceived", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.679721Z", "event": "sampleSelected", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.680593Z", "event": "ingestStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.685474Z", "event": "ingestAcknowledged", "accepted": 1, "rejected": 0, "duplicates": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.685705Z", "event": "deliverySucceeded", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.687960Z", "event": "positionReceived", "callbackCount": 1, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:35:11.688292Z", "event": "sampleSkipped", "reason": "minimumInterval", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:39:40.371196Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:39:40.497135Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:39:48.884950Z", "event": "positionReceived", "callbackCount": 2, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:39:48.885573Z", "event": "sampleSkipped", "reason": "minimumInterval", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:40:30.747495Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:40:30.749132Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:14.397007Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:14.400396Z", "event": "collectorPause", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:14.406023Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:39.995922Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:39.998993Z", "event": "collectorResume", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:39.999078Z", "event": "streamSubscribed", "attempt": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.006909Z", "event": "firstFixRequested", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.007182Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.044255Z", "event": "positionReceived", "callbackCount": 3, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.044425Z", "event": "sampleSelected", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.044456Z", "event": "ingestStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.046921Z", "event": "ingestAcknowledged", "accepted": 1, "rejected": 0, "duplicates": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.047150Z", "event": "deliverySucceeded", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.074612Z", "event": "firstFixReceived", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:40.074684Z", "event": "sampleSkipped", "reason": "minimumInterval", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:41.719309Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:42.202405Z", "event": "appLifecycle", "reason": "hidden", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T08:44:42.202511Z", "event": "appLifecycle", "reason": "paused", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.378187Z", "event": "appLifecycle", "reason": "hidden", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.378361Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.389362Z", "event": "watchdogTimeout", "intervalMs": 971314, "callbackCount": 3, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.390350Z", "event": "streamFailed", "reason": "other", "errorType": "WatchdogTimeoutError", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.392530Z", "event": "retryScheduled", "attempt": 1, "delayMs": 5000, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.470307Z", "event": "appLifecycle", "reason": "hidden", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:00:51.470518Z", "event": "appLifecycle", "reason": "paused", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:01:26.357129Z", "event": "retryStarted", "attempt": 1, "intervalMs": 34964, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:01:26.357288Z", "event": "streamSubscribed", "attempt": 1, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:01:26.433685Z", "event": "frameworkError", "errorType": "PlatformException", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:03:23.488595Z", "event": "appLifecycle", "reason": "hidden", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:03:23.488906Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:03:23.546626Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:03.904627Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:03.906396Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:37.439334Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:37.441878Z", "event": "collectorPause", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:37.444157Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:04:37.448187Z", "event": "frameworkError", "errorType": "PlatformException", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.465544Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.466271Z", "event": "collectorResume", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.466319Z", "event": "streamSubscribed", "attempt": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.467642Z", "event": "firstFixRequested", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.467794Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.478117Z", "event": "positionReceived", "callbackCount": 4, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.478253Z", "event": "sampleSelected", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.478277Z", "event": "ingestStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.480240Z", "event": "ingestAcknowledged", "accepted": 1, "rejected": 0, "duplicates": 0, "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.480443Z", "event": "deliverySucceeded", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.514572Z", "event": "firstFixReceived", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:09:06.514611Z", "event": "sampleSkipped", "reason": "minimumInterval", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:10:58.408506Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:10:58.420122Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:27.170582Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:27.186948Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:27.247557Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:30.458476Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:30.937615Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:30.947210Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:30.977176Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:33.919065Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:50.303673Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:50.308232Z", "event": "collectorStop", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:11:50.309872Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:12:34.501246Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:12:34.502981Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:11.092569Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:11.094314Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:50.619940Z", "event": "operationStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:50.733459Z", "event": "operationCompleted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:50.755859Z", "event": "appLifecycle", "reason": "inactive", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:13:53.903601Z", "event": "appLifecycle", "reason": "resumed", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:14:40.600794Z", "event": "appStarted", "buildRevision": "f9fc407a65c6f597d0679cec19a433aeb2ae2ff0", "reason": "debug", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:14:41.042826Z", "event": "bootstrapStarted", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:14:41.111489Z", "event": "jobsRecovered", "droppedRecords": 0, "writeFailures": 0}
+{"schema": 1, "timeUtc": "2026-09-30T09:14:41.116126Z", "event": "bootstrapCompleted", "droppedRecords": 0, "writeFailures": 0}

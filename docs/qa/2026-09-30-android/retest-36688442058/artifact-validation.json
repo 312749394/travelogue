@@ -1,0 +1,30 @@
+[
+  {
+    "format": "gpx",
+    "bytes": 183,
+    "validXml": true,
+    "trackPoints": 0,
+    "containsTestTitle": true
+  },
+  {
+    "format": "svg",
+    "bytes": 443,
+    "validXml": true,
+    "trackPoints": null,
+    "containsTestTitle": true
+  },
+  {
+    "format": "backup",
+    "bytes": 31232,
+    "crcErrors": null,
+    "manifestPresent": true,
+    "databaseIntegrity": "ok",
+    "counts": {
+      "trip": 4,
+      "raw_track_point": 11,
+      "step": 3,
+      "step_media": 1,
+      "managed_media": 1
+    }
+  }
+]

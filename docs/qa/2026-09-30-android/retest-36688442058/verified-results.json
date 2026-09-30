@@ -1,0 +1,68 @@
+{
+  "testDate": "2026-09-30",
+  "timezone": "Asia/Shanghai",
+  "workflowRun": 36688442058,
+  "buildRevision": "f9fc407a65c6f597d0679cec19a433aeb2ae2ff0",
+  "artifactId": 11084409855,
+  "artifactSha256": "c8a6a674a20b0f6a22fbaf83796b58470358a4d9557feddb15924b047ce83919",
+  "manufacturer": "HONOR",
+  "androidVersion": "15",
+  "installation": "signature mismatch; old QA data backed up, new package installed, files/shared_prefs restored",
+  "restoredTrips": 3,
+  "restoredRawPoints": 8,
+  "restoredSteps": 2,
+  "restoredIntegrity": "ok",
+  "B01": {
+    "newTripRawPoints": 1,
+    "localMapMarkers": 1,
+    "localMarkerVisuallyConfirmed": true,
+    "onlineMapMarkerVisuallyConfirmed": true,
+    "oldStayTripRoutes": 0,
+    "oldStayTripMarkers": 2,
+    "oldStayMarkerVisuallyConfirmed": true
+  },
+  "B02": {
+    "clearedThumbnails": 1,
+    "autoRebuiltThumbnailBytes": 1332,
+    "editorPhotoVisuallyConfirmed": true,
+    "manualRescanPerformed": false,
+    "chooserPhotoVisuallyConfirmed": true,
+    "detailPhotoVisuallyConfirmed": true
+  },
+  "B03": {
+    "uiDatabaseDisplay": "3.8 MB",
+    "mainDatabaseBytes": 4096,
+    "walBytes": 3967592,
+    "shmBytes": 32768,
+    "totalDatabaseBytes": 4004456
+  },
+  "screenOffScenario1StartedLocal": "16:44:42",
+  "lowPowerSetting": "0",
+  "charging": true,
+  "B04": {
+    "status": "failed",
+    "screenOffStartLocal": "16:44:42",
+    "screenOffLastProbeLocal": "17:00:00",
+    "screenOffDurationSeconds": 918,
+    "pointsDuringScreenOff": 2,
+    "watchdogSilenceIntervalMs": 971314,
+    "plannedRetryDelayMs": 5000,
+    "actualRetryDelayMs": 34964,
+    "retryFailure": "ForegroundServiceStartNotAllowedException",
+    "foregroundReturnRecovered": false,
+    "manualPauseResumeRecovered": true,
+    "newTripFinalRawPoints": 3,
+    "endTripNativeWakeLockPersisted": true,
+    "forceStopRestartClearedWakeLock": true
+  },
+  "finalCounts": {
+    "trip": 4,
+    "raw_track_point": 11,
+    "step": 3,
+    "step_media": 1,
+    "managed_media": 1
+  },
+  "allTripsFinished": true,
+  "allSessionsStopped": true,
+  "cleanupWakeLockHeld": false
+}

@@ -175,6 +175,16 @@ class TripCommands {
     final done = dedupe.completedResult(ctx.requestId, inputHash);
     final current = _requireTrip(tripId);
     _checkRevision(current, ctx);
+    // 修复:未关闭会话的旅行不得进回收站——purge 会直接删除会话行,原生
+    // 采集器将再也无法经 M1 协议停止(appendBatch 只会得到 unknown_session),
+    // "全应用最多一个未关闭会话"的不变量也随之被破坏。
+    final openSession = adb.rows(
+      "SELECT id FROM recording_session WHERE trip_id = ? AND state != 'stopped' LIMIT 1",
+      [tripId],
+    );
+    if (openSession.isNotEmpty) {
+      throw const InvalidStateError('旅行仍在记录位置,请先结束记录再删除');
+    }
     var changed = false;
     if (done == null) {
       changed = adb.transaction(() {

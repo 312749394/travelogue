@@ -44,6 +44,15 @@ class TripDeletionFlow {
     if (rows.first['deleted_at'] == null) {
       throw const InvalidStateError('只能永久删除回收站中的旅行');
     }
+    // 修复:未关闭会话的旅行不得永久删除——会话行被删后原生采集器将无法
+    // 经 M1 协议停止。trash 已在入口拒绝,入队前再核一次,给出明确错误。
+    final openSession = adb.rows(
+      "SELECT id FROM recording_session WHERE trip_id = ? AND state != 'stopped' LIMIT 1",
+      [tripId],
+    );
+    if (openSession.isNotEmpty) {
+      throw const InvalidStateError('旅行仍有未关闭的记录会话,不能永久删除');
+    }
     final job = jobs.enqueue(
         kind: jobKind,
         dedupeKey: 'm6_purge:$tripId',
@@ -108,6 +117,15 @@ class TripDeletionFlow {
 
     try {
       adb.transaction(() {
+        // 修复:事务内再核一次未关闭会话,防止入队到执行之间状态变化;
+        // 删除录制中的会话行会让原生采集器无法经 M1 协议停止。
+        final openSession = adb.rows(
+          "SELECT id FROM recording_session WHERE trip_id = ? AND state != 'stopped' LIMIT 1",
+          [tripId],
+        );
+        if (openSession.isNotEmpty) {
+          throw const InvalidStateError('旅行仍有未关闭的记录会话,已中止永久删除');
+        }
         for (final stepId in stepIds) {
           adb.db.execute('DELETE FROM step_tag WHERE step_id = ?', [stepId]);
           adb.db.execute('DELETE FROM step_media WHERE step_id = ?', [stepId]);

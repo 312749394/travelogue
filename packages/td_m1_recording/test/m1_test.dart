@@ -230,6 +230,30 @@ void main() {
       expect(m1.tripQuery.list().items.map((t) => t.id), contains(trip.id));
     });
 
+    test('回收站:未关闭会话的旅行拒绝删除,结束后可删除', () async {
+      final h = Harness();
+      final trip = await h.createTrip('杭州慢游');
+      await h.startRecording(trip.id);
+
+      // 有未关闭会话:trash 拒绝,否则 purge 删掉会话行后原生采集器无法停止。
+      expect(
+        () => h.m1.tripCommands.trash(trip.id, h.ctx()),
+        throwsA(isA<InvalidStateError>()),
+      );
+      expect(
+        h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?',
+            [trip.id]).first['deleted_at'],
+        isNull,
+        reason: '拒绝路径不得产生软删除',
+      );
+
+      await h.m1.flow.finish(trip.id, h.ctx());
+      final result = await h.m1.tripCommands.trash(trip.id, h.ctx());
+      expect(result.warnings, const []);
+      expect(
+          h.m1.tripQuery.list().items.where((t) => t.id == trip.id), isEmpty);
+    });
+
     test('列表分页无重无漏', () async {
       final h = Harness();
       for (var i = 0; i < 5; i++) {

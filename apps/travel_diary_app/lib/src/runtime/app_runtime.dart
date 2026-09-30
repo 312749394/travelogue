@@ -166,20 +166,27 @@ class AppRuntime extends ChangeNotifier {
     };
     const temporaryLocationMessage = '定位暂时不可用，正在自动重试';
     const watchdogMessage = '定位信号中断超过10分钟，正在自动恢复';
+    // B04 修复:后台挂起的重试有明确的可见状态,不再是永远的"正在自动恢复"。
+    const backgroundInterruptedMessage = '后台定位中断，回到前台后自动恢复';
     collector.onTemporaryError = (error) {
-      runtime.lastError = error is WatchdogTimeoutError
-          ? watchdogMessage
-          : temporaryLocationMessage;
+      runtime.lastError = switch (error) {
+        WatchdogTimeoutError _ => watchdogMessage,
+        BackgroundLocationInterruptedError _ => backgroundInterruptedMessage,
+        _ => temporaryLocationMessage,
+      };
       runtime.locationWarning = runtime.lastError;
       runtime.refresh();
     };
     collector.onRecovered = () {
       if (runtime.lastError == temporaryLocationMessage ||
-          runtime.lastError == watchdogMessage) {
+          runtime.lastError == watchdogMessage ||
+          runtime.lastError == backgroundInterruptedMessage) {
         runtime.lastError = null;
       }
       runtime.refresh();
     };
+    // B04 修复:回到前台时让 collector 立即恢复被挂起的定位流,而不是等看门狗。
+    ForegroundSignal.addListener(runtime._handleForegroundResumed);
     runtime._wireEvents();
     await m1.recovery.recoverIntegrity(applyRepair: true);
     runtime.refresh();
@@ -188,8 +195,14 @@ class AppRuntime extends ChangeNotifier {
     return runtime;
   }
 
-  void _wireEvents() {
-    bus.subscribe((event) {
+  /// B04 修复:应用回到前台时的恢复入口。若定位流曾因后台挂起或看门狗触发
+  /// 而中断,立即尝试重建,而不是等下一个看门狗/重试周期。
+  void _handleForegroundResumed() {
+    collector.notifyForegroundResumed();
+    _safeRefresh();
+  }
+
+  void _wireEvents() {    bus.subscribe((event) {
       try {
         if (event.kind == AppEvent.trackBatchCommitted &&
             event.tripId != null) {
@@ -951,6 +964,7 @@ class AppRuntime extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    ForegroundSignal.removeListener(_handleForegroundResumed);
     _jobWakeTimer?.cancel();
     _jobWakeTimer = null;
     unawaited(collector.dispose());

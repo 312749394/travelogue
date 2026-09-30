@@ -9,6 +9,7 @@ import 'src/app.dart';
 import 'src/runtime/app_runtime.dart';
 import 'src/runtime/app_scope.dart';
 import 'src/runtime/diagnostic_log.dart';
+import 'src/runtime/platform_adapters.dart';
 import 'src/theme/app_theme.dart';
 import 'src/widgets/launch_status.dart';
 import 'src/widgets/map_startup_gate.dart';
@@ -79,6 +80,11 @@ class _DiagnosticLifecycleObserver extends WidgetsBindingObserver {
       },
     );
     unawaited(DiagnosticLog.instance.flush());
+    // B04 修复:回到前台时通知 collector,立即恢复被后台挂起的定位重试,
+    // 而不是等看门狗(后台可能被冻结,恢复后首次 tick 也可能晚几十分钟)。
+    if (state == AppLifecycleState.resumed) {
+      ForegroundSignal.notifyResumed();
+    }
   }
 }
 

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:td_m1_recording/td_m1_recording.dart';
 
@@ -7,6 +5,7 @@ import '../app.dart';
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
+import '../widgets/media_thumbnail.dart';
 
 class TripListScreen extends StatelessWidget {
   const TripListScreen({super.key});
@@ -525,9 +524,9 @@ class _TripCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = coverMediaId;
-    final runtime = AppScope.of(context);
-    final file = id == null ? null : File(runtime.m3Module.files.thumbPath(id));
-    if (file == null || !file.existsSync()) {
+    // B02:无封面时显示风景占位；有封面时经 MediaThumbnail 降级重建，
+    // 缩略图缓存被清也不再直接回退到占位图。
+    if (id == null) {
       return ScenicPhoto(
         mood: ScenicMood.willow,
         height: height,
@@ -540,11 +539,16 @@ class _TripCover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.file(
-            file,
-            fit: BoxFit.cover,
+          MediaThumbnail(
+            mediaId: id,
             cacheWidth: 600,
-            errorBuilder: (_, __, ___) => ScenicPhoto(
+            placeholder: ScenicPhoto(
+              mood: ScenicMood.willow,
+              height: height,
+              borderRadius: BorderRadius.zero,
+              overlay: overlay,
+            ),
+            errorPlaceholder: ScenicPhoto(
               mood: ScenicMood.willow,
               height: height,
               borderRadius: BorderRadius.zero,

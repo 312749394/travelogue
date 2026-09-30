@@ -149,6 +149,35 @@ class Harness {
     return id;
   }
 
+  /// B01 回归:往 raw_track_point 插原始定位点。
+  String rawPoint(String tripId,
+      {double lat = 30.26,
+      double lng = 120.16,
+      int seq = 1,
+      int? capturedAt}) {
+    final id = newId('pt');
+    final session = newId('sess');
+    adb.db.execute('''
+      INSERT INTO raw_track_point (id, trip_id, session_id, ingest_seq,
+        captured_at_utc, received_at_utc, source_lat, source_lng, source_crs,
+        lat, lng, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'WGS84', ?, ?, ?)
+    ''', [
+      id,
+      tripId,
+      session,
+      seq,
+      capturedAt ?? (day + seq * minute),
+      nowMs,
+      lat,
+      lng,
+      lat,
+      lng,
+      nowMs
+    ]);
+    return id;
+  }
+
   String step(String tripId,
       {double lat = 30.25,
       double lng = 120.15,

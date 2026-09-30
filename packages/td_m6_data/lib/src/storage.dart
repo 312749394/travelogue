@@ -20,7 +20,10 @@ class StorageQuery {
       required this.mapCacheRoot});
 
   StorageBreakdown usage() => StorageBreakdown(
-      databaseBytes: databasePath == null ? 0 : _fileSize(File(databasePath!)),
+      // B03:SQLite 强制 WAL 模式,录制期间数据大量在 -wal/-shm。
+      // 只统计主库会显示 4KB 级别的误导数字,必须三者合计。
+      databaseBytes:
+          databasePath == null ? 0 : _databaseBytes(databasePath!),
       managedMediaBytes: _dirSize(mediaRoot),
       thumbnailBytes: _dirSize(thumbnailRoot),
       exportBytes: _dirSize(exportRoot),
@@ -57,6 +60,12 @@ class StorageCommands {
 }
 
 int _fileSize(File file) => file.existsSync() ? file.lengthSync() : 0;
+
+/// B03:数据库磁盘占用 = 主库 + WAL + SHM。不存在的文件按 0 计。
+int _databaseBytes(String path) =>
+    _fileSize(File(path)) +
+    _fileSize(File('$path-wal')) +
+    _fileSize(File('$path-shm'));
 int _dirSize(Directory dir) => !dir.existsSync()
     ? 0
     : dir

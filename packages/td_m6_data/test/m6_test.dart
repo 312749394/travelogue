@@ -323,6 +323,55 @@ void main() {
       expect(usage.databaseBytes, greaterThanOrEqualTo(0));
     });
 
+    group('B03 数据库空间统计含 WAL/SHM', () {
+      StorageQuery _query(String? dbPath, Directory root) => StorageQuery(
+            databasePath: dbPath,
+            mediaRoot: root,
+            thumbnailRoot: root,
+            exportRoot: root,
+            mapCacheRoot: root,
+          );
+
+      void _write(File f, int size) {
+        f.writeAsBytesSync(List.filled(size, 1));
+      }
+
+      test('主库+WAL+SHM 三者合计', () {
+        final root = Directory.systemTemp.createTempSync('td_b03_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final db = File('${root.path}/app.db');
+        _write(db, 4096);
+        _write(File('${root.path}/app.db-wal'), 1900000);
+        _write(File('${root.path}/app.db-shm'), 32768);
+        final usage = _query(db.path, root).usage();
+        expect(usage.databaseBytes, 4096 + 1900000 + 32768);
+      });
+
+      test('仅主库时等于主库大小', () {
+        final root = Directory.systemTemp.createTempSync('td_b03_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final db = File('${root.path}/app.db');
+        _write(db, 8192);
+        final usage = _query(db.path, root).usage();
+        expect(usage.databaseBytes, 8192);
+      });
+
+      test('databasePath 为 null 时为 0', () {
+        final root = Directory.systemTemp.createTempSync('td_b03_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final usage = _query(null, root).usage();
+        expect(usage.databaseBytes, 0);
+      });
+
+      test('主库不存在但 WAL 残留时仍计 WAL', () {
+        final root = Directory.systemTemp.createTempSync('td_b03_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        _write(File('${root.path}/app.db-wal'), 1000);
+        final usage = _query('${root.path}/app.db', root).usage();
+        expect(usage.databaseBytes, 1000);
+      });
+    });
+
     test('旅行回收站软删除、恢复与未进回收站时拒绝清除', () async {
       final h = Harness();
       addTearDown(h.dispose);

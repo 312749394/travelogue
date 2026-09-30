@@ -38,3 +38,28 @@ flutter build apk --debug --target-platform android-arm64
 
 根目录的 [功能与模块设计](../../docs/01-功能模块与接口设计.md) 记录了领域层契约与验收范围。
 接手开发时还应阅读 [当前实现与依赖关系](../../docs/03-开发交接与依赖关系.md)、[源码索引](../../docs/04-源码索引.md)和[开发工作记录](../../docs/05-开发工作记录.md)；后续改动按根目录 `AGENTS.md` 同步记录。
+
+
+## 测试版本自动日志
+
+Debug/Profile 构建在启动时自动记录应用诊断日志，Release 构建关闭。无需打开日志页面、导出或清空操作，也不新增存储权限。安卓使用应用专属外部文件目录，主存储上的固定路径为：
+
+```text
+/sdcard/Android/data/com.localfirst.traveldiary/files/diagnostics/
+  app.jsonl
+  app.previous.jsonl
+```
+
+`app.jsonl` 是当前日志，达到 1 MiB 自动轮转为 `app.previous.jsonl`，总共保留最近两段（约 2 MiB）。已写入记录在重启及覆盖安装后保留；卸载或清除应用数据会删除它们。每条记录为 JSON，含 UTC 时间、事件和有限的诊断字段；测试包工作流通过 `APP_BUILD_REVISION` 写入构建提交号，手动构建未传入时显示 `unknown`。
+
+记录范围：启动/前后台状态、框架和根 isolate 异常、定位权限、采集启动/暂停/恢复/停止、首点请求及失败、定位流回调计数、采样过滤原因、入库接受/拒绝/重复数量、看门狗与重连、后台任务和刷新失败。只保存错误类型和项目包内源码行号，不记录原始错误消息、坐标、会话 token、设备标识、照片信息或密钥。
+
+日志异步串行写入并刷新到文件；写入失败不会阻断应用或定位，后续写入可恢复，重启时修复末尾未完整写入的记录。待写队列最多 256 条，超出时丢弃并在后续记录里标明累计丢弃数量。强制终止进程时仍可能丢失尚未完成写入的记录；本日志不涵盖原生崩溃、子 isolate 和未接入的插件内部输出，必要时仍需 logcat。
+
+开发环境连接并授权手机后直接读取目录，例如：
+
+```text
+adb pull /sdcard/Android/data/com.localfirst.traveldiary/files/diagnostics ./device-diagnostics
+```
+
+独立日志与采样回归可在应用目录运行 `dart --disable-dart-dev tool/check_diagnostic_log.dart`。定位日志集成用例运行 `flutter test test/location_diagnostics_test.dart`；完整 Flutter/真机验证状态见工作记录。

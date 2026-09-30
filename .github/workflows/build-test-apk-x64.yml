@@ -40,7 +40,7 @@ jobs:
         env:
           ANDROID_ABI_FILTERS: x86_64
         run: |
-          flutter build apk --debug --target-platform android-x64
+          flutter build apk --debug --target-platform android-x64 --dart-define=APP_BUILD_REVISION=${{ github.sha }}
           cp build/app/outputs/flutter-apk/app-debug.apk /tmp/app-debug-x64.apk
 
       - name: Upload APK
@@ -93,3 +93,4 @@ jobs:
             pid.txt
             pid2.txt
           if-no-files-found: warn
+

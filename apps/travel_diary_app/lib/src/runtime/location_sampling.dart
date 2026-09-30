@@ -1,5 +1,12 @@
 import 'dart:math' as math;
 
+enum LocationSampleDecision {
+  store,
+  invalidCoordinates,
+  minimumInterval,
+  nearbyMerge,
+}
+
 /// Limits stored fixes without changing the photo-location matching pipeline.
 /// A nearby fix is represented by the previous stored point; a periodic
 /// stationary heartbeat preserves the duration needed for stay analysis.
@@ -25,16 +32,23 @@ class SparseLocationSampler {
   }
 
   bool shouldStore(DateTime capturedAt, double lat, double lng) {
+    return decide(capturedAt, lat, lng) == LocationSampleDecision.store;
+  }
+
+  LocationSampleDecision decide(DateTime capturedAt, double lat, double lng) {
     if (!lat.isFinite || !lng.isFinite || lat.abs() > 90 || lng.abs() > 180) {
-      return false;
+      return LocationSampleDecision.invalidCoordinates;
     }
     final lastTime = _lastTimeMs;
-    if (lastTime == null) return true;
+    if (lastTime == null) return LocationSampleDecision.store;
     final elapsedMs = capturedAt.millisecondsSinceEpoch - lastTime;
-    if (elapsedMs < minimumInterval.inMilliseconds) return false;
+    if (elapsedMs < minimumInterval.inMilliseconds)
+      return LocationSampleDecision.minimumInterval;
     final distance = _distanceM(_lastLat!, _lastLng!, lat, lng);
     return distance >= mergeRadiusM ||
-        elapsedMs >= stationaryHeartbeat.inMilliseconds;
+            elapsedMs >= stationaryHeartbeat.inMilliseconds
+        ? LocationSampleDecision.store
+        : LocationSampleDecision.nearbyMerge;
   }
 
   /// Call only after the database acknowledges the point.

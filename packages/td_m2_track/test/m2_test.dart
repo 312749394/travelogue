@@ -314,6 +314,51 @@ void main() {
       expect(snap.segments.length, 1);
       expect(snap.segments.first.fromStayId, snap.stays.first.id);
     });
+
+    test('修正触发的历史重算不丢失缺口之后的尾部开放停留', () {
+      final h = Harness();
+      final trip = h.newTrip('缺口后尾部停留');
+      final s = h.newSession(trip);
+      final t0 = day + 8 * 60 * minute;
+
+      // 聚簇一:闭合停留(离开后结束)。
+      for (var i = 0; i < 25; i++) {
+        h.pt(trip, s, t0 + i * minute, 30 + degForM(6 * i), 120);
+      }
+      // 长缺口:两簇之间无任何点、无段桥接。
+      h.gap(trip, s, t0 + 26 * minute, t0 + 299 * minute);
+      // 聚簇二:旅行末尾的开放停留(最后一个点 == 旅行最大采集时间)。
+      for (var i = 0; i < 25; i++) {
+        h.pt(trip, s, t0 + (300 + i) * minute, 31 + degForM(6 * i), 120);
+      }
+      h.scheduleAndDrain(trip);
+
+      final before = h.m2.query.getCurrent(trip);
+      final tailOpen = before.stays.where((s) => s.isOpen).toList();
+      expect(tailOpen, hasLength(1), reason: '前提:尾部聚簇是开放停留');
+      expect(tailOpen.single.arrivalUtc, t0 + 300 * minute);
+
+      // 对聚簇一的过去区间应用修正(忽略其最后一个点),触发纯历史重算;
+      // 重算窗口远离尾部,且尾部与窗口之间隔着缺口。
+      h.m2.corrections.apply(
+          trip,
+          CorrectionInput.ignorePoints(
+            startUtc: t0 + 24 * minute,
+            endUtc: t0 + 26 * minute,
+          ),
+          h.ctx());
+      h.m2.engine.drain();
+
+      final after = h.m2.query.getCurrent(trip);
+      expect(after.run!.id, isNot(before.run!.id),
+          reason: '前提:修正确实触发了新版本发布');
+      final open = after.stays.where((s) => s.isOpen).toList();
+      expect(open, hasLength(1),
+          reason: '既不在保留窗口、也不会被重算重建的尾部开放停留不得被删除');
+      expect(open.single.id, tailOpen.single.id,
+          reason: '沿用原 ID 迁移,不是重建');
+      expect(open.single.arrivalUtc, t0 + 300 * minute);
+    });
   });
 
   group('A04 迟到点', () {

@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:td_m3_media/td_m3_media.dart' show MediaSummary;
 
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
+import '../widgets/media_thumbnail.dart';
 
 class RuntimeStepEditor extends StatefulWidget {
   const RuntimeStepEditor({super.key});
@@ -323,10 +322,7 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final runtime = AppScope.of(context);
-    final path =
-        item == null ? null : runtime.m3Module.files.thumbPath(item!.id);
-    final file = path == null ? null : File(path);
+    // B02:缩略图缺失时经 MediaThumbnail 降级重建,不再直接读盘显示破图。
     return Semantics(
       button: true,
       label: selected ? '已选择照片，点击取消选择' : '选择照片',
@@ -338,8 +334,11 @@ class _PhotoTile extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (file != null && file.existsSync())
-              Image.file(file, fit: BoxFit.cover, cacheWidth: 240)
+            if (item != null)
+              MediaThumbnail(
+                mediaId: item!.id,
+                cacheWidth: 240,
+              )
             else
               const Center(child: Icon(Icons.broken_image_outlined)),
             if (selected)

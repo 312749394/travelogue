@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:td_m4_journal/td_m4_journal.dart';
@@ -8,6 +6,7 @@ import '../app.dart';
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
+import '../widgets/media_thumbnail.dart';
 import '../widgets/online_route_map.dart';
 
 class TripDetailScreen extends StatelessWidget {
@@ -323,10 +322,7 @@ class _RuntimeTimelineItem extends StatelessWidget {
         ? '待定'
         : _time(DateTime.fromMillisecondsSinceEpoch(step.startUtc!).toLocal());
     final imageId = item.coverMediaId;
-    final imageFile = imageId == null
-        ? null
-        : File(AppScope.of(context).m3Module.files.thumbPath(imageId));
-    final hasImage = imageFile?.existsSync() == true;
+    // B02:缩略图缺失时经 MediaThumbnail 降级重建,不再直接读盘判空。
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -373,16 +369,12 @@ class _RuntimeTimelineItem extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (hasImage)
+                    if (imageId != null)
                     SizedBox(
                       height: 128,
-                      child: Image.file(
-                        imageFile!,
-                        fit: BoxFit.cover,
+                      child: MediaThumbnail(
+                        mediaId: imageId,
                         cacheWidth: 600,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Center(
-                                child: Icon(Icons.broken_image_outlined)),
                       ),
                     ),
                   Padding(

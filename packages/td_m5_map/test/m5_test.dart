@@ -80,6 +80,74 @@ void main() {
       expect(s.uniqueMedia, 1);
       expect(s.incompleteMedia, 1);
     });
+
+    group('B01 首点与停留可见性', () {
+      test('单个原始点:场景含 livePoint 标记,rawPointCount=1', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.trip();
+        final ptId = h.rawPoint(trip, lat: 30.26, lng: 120.16);
+        final scene = h.m5.mapQuery.tripScene(trip);
+        // 无分析、无足迹时之前 routes/markers 全空(B01)。
+        expect(scene.routes, isEmpty);
+        expect(scene.rawPointCount, 1);
+        final live = scene.markers
+            .where((m) => m.kind == MapFeatureKind.livePoint)
+            .toList();
+        expect(live, hasLength(1));
+        expect(live.first.featureId, 'livepoint:$ptId');
+        expect(live.first.coordinate.lat, 30.26);
+        expect(live.first.coordinate.lng, 120.16);
+        expect(h.m5.mapQuery.resolveFeature('livepoint:$ptId').entityId, ptId);
+      });
+
+      test('停留:场景含 stay 标记,坐标取停留中心', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.trip();
+        final run = h.analysis(trip);
+        final stayId = h.stay(run, trip);
+        // 无 segment:之前地图 0 路线/0 标记(B01)。
+        final scene = h.m5.mapQuery.tripScene(trip);
+        expect(scene.routes, isEmpty);
+        final stays = scene.markers
+            .where((m) => m.kind == MapFeatureKind.stay)
+            .toList();
+        expect(stays, hasLength(1));
+        expect(stays.first.featureId, 'stay:$stayId');
+        expect(stays.first.coordinate.lat, 30.25);
+        expect(stays.first.coordinate.lng, 120.15);
+        expect(h.m5.mapQuery.resolveFeature('stay:$stayId').entityId, stayId);
+      });
+
+      test('无任何定位点:rawPointCount=0,供 UI 判空态', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.trip();
+        final scene = h.m5.mapQuery.tripScene(trip);
+        expect(scene.routes, isEmpty);
+        expect(scene.markers, isEmpty);
+        expect(scene.rawPointCount, 0);
+      });
+
+      test('新增原始点改变 sceneRevision,UI 缓存失效', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.trip();
+        h.rawPoint(trip, seq: 1);
+        final r1 = h.m5.mapQuery.tripScene(trip).revision;
+        h.rawPoint(trip, seq: 2, lat: 30.27, lng: 120.17);
+        final scene2 = h.m5.mapQuery.tripScene(trip);
+        expect(scene2.revision, isNot(r1));
+        expect(scene2.rawPointCount, 2);
+        // 最新点优先展示。
+        final live = scene2.markers
+            .where((m) => m.kind == MapFeatureKind.livePoint)
+            .toList();
+        expect(live, hasLength(1));
+        expect(live.first.coordinate.lat, 30.27);
+      });
+    });
   });
 
   group('回顾与导出', () {

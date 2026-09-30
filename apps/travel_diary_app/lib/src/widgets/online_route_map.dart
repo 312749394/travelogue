@@ -237,10 +237,14 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
           if (_loaded &&
               widget.scene.routes.isEmpty &&
               widget.scene.markers.isEmpty)
-            const Positioned(
+            Positioned(
               right: AppSpace.sm,
               top: AppSpace.sm,
-              child: Chip(label: Text('暂无旅行轨迹')),
+              // B01:有定位点但路线未生成时不显示误导的"暂无旅行轨迹"。
+              child: Chip(
+                  label: Text(widget.scene.rawPointCount > 0
+                      ? '已记录定位点，路线生成中'
+                      : '暂无旅行轨迹')),
             ),
         ]),
       ),

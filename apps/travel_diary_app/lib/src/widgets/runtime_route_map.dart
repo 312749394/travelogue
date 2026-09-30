@@ -20,6 +20,9 @@ class RuntimeRouteMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasGeometry = scene.routes.any((route) => route.points.isNotEmpty) ||
         scene.markers.isNotEmpty;
+    // B01:空态按是否有定位数据区分。首点已入库但路线未生成时不显示误导文案,
+    // 此时 markers 里已有 livePoint/stay 标记,hasGeometry 为 true。
+    final emptyLabel = scene.rawPointCount > 0 ? '已记录定位点，路线生成中' : '记录位置后，这里会显示真实路线';
     return Semantics(
       image: true,
       label: '旅行路线图，${scene.routes.length} 段路线，${scene.markers.length} 个标记',
@@ -39,12 +42,12 @@ class RuntimeRouteMap extends StatelessWidget {
                         .colorScheme
                         .surface
                         .withValues(alpha: .92),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.md,
                         vertical: AppSpace.sm,
                       ),
-                      child: Text('记录位置后，这里会显示真实路线'),
+                      child: Text(emptyLabel),
                     ),
                   ),
                 ),
@@ -144,9 +147,12 @@ class _RoutePainter extends CustomPainter {
         point,
         6,
         Paint()
-          ..color = marker.kind == MapFeatureKind.suggestion
-              ? AppColors.amber
-              : AppColors.green,
+          ..color = switch (marker.kind) {
+            // B01:实时定位点用蓝色,区别于足迹绿点/建议黄点/停留。
+            MapFeatureKind.livePoint => Colors.blue,
+            MapFeatureKind.suggestion => AppColors.amber,
+            _ => AppColors.green,
+          },
       );
     }
   }

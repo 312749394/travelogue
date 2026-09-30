@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:td_core/td_core.dart';
@@ -59,6 +61,40 @@ class WatchdogTimeoutError extends StateError {
       : super('watchdog: recording with no position callback for 10 minutes');
 }
 
+/// B04 修复:应用在后台时无法(重)启动前台定位服务,直接订阅会触发
+/// Android 的 ForegroundServiceStartNotAllowedException。重试被挂起,
+/// 等回到前台再恢复,UI 显示该错误对应的"后台中断"提示,而不是
+/// 永远的"正在自动恢复"。
+class BackgroundLocationInterruptedError extends StateError {
+  BackgroundLocationInterruptedError()
+      : super('background retry deferred: foreground service start not allowed '
+            'while the app is in background');
+}
+
+/// App 前后台切换的轻量中继:main.dart 的生命周期 observer 在 resumed 时
+/// 调用 [notifyResumed];[AppRuntime] 在 bootstrap 时订阅、dispose 时退订。
+///
+/// 解决 B04:后台挂起的定位重试必须在回到前台时立即恢复,不能等看门狗
+/// (看门狗在后台可能被冻结,恢复后首次 tick 也可能晚几十分钟)。
+class ForegroundSignal {
+  static final List<void Function()> _listeners = <void Function()>[];
+
+  static void addListener(void Function() listener) => _listeners.add(listener);
+
+  static void removeListener(void Function() listener) =>
+      _listeners.remove(listener);
+
+  static void notifyResumed() {
+    for (final listener in List.of(_listeners)) {
+      try {
+        listener();
+      } catch (_) {
+        // 单个监听者异常不得影响其他监听者。
+      }
+    }
+  }
+}
+
 /// Keeps Android's foreground location service, but requests sparse fixes and
 /// stores only a representative point for nearby fixes. Transient stream
 /// errors reconnect without changing the user's recording state.
@@ -74,12 +110,40 @@ class FlutterNativeCollector implements NativeCollector {
   final CurrentPositionFactory _currentPosition;
   final Duration Function(int attempt) _retryDelay;
   final DiagnosticLog _log;
+
+  /// B04 修复:应用是否在前台。后台(重)订阅会触发 Android 的
+  /// ForegroundServiceStartNotAllowedException,因此重试定时器必须带前台门控。
+  /// 默认读 WidgetsBinding 生命周期;测试可注入。
+  final bool Function() _isForeground;
+  static bool _defaultIsForeground() {
+    try {
+      final state = WidgetsBinding.instance.lifecycleState;
+      // 测试环境或未知状态下保持旧行为(允许订阅),避免误判导致永不重试。
+      if (state == null) return true;
+      return state == AppLifecycleState.resumed;
+    } catch (_) {
+      return true;
+    }
+  }
+
   final Map<String, CollectorNativeStatus> _statuses = {};
   StreamSubscription<Position>? _subscription;
   Timer? _retryTimer;
   Timer? _watchdogTimer;
   DateTime? _lastPositionAt;
   bool _watchdogFired = false;
+
+  /// B04 修复:平台 EventChannel listen 抛错(如后台启动 FGS 被拒)不会进入
+  /// stream onError,而是走 FlutterError.reportError。记录每次 subscribe 的
+  /// 时间,钩子在错误到达时若该值非空,说明这是"订阅已建立但平台 listen 失败"
+  /// 的僵尸状态,走标准失败链路处理。
+  DateTime? _pendingListenAt;
+
+  /// B04 修复:重试因后台被挂起,等回到前台由 [notifyForegroundResumed] 恢复。
+  bool _retryDeferredForForeground = false;
+
+  /// 回到前台的恢复流程重入保护。
+  bool _resumeRecovering = false;
   Future<void> _pendingDelivery = Future<void>.value();
   SparseLocationSampler _sampler = SparseLocationSampler();
   PositionSink? onPosition;
@@ -98,6 +162,7 @@ class FlutterNativeCollector implements NativeCollector {
     CurrentPositionFactory? currentPosition,
     Duration Function(int attempt)? retryDelay,
     DiagnosticLog? diagnosticLog,
+    bool Function()? isForeground,
   })  : _positionStream = positionStream ??
             ((settings) =>
                 Geolocator.getPositionStream(locationSettings: settings)),
@@ -105,6 +170,7 @@ class FlutterNativeCollector implements NativeCollector {
             ((settings) =>
                 Geolocator.getCurrentPosition(locationSettings: settings)),
         _log = diagnosticLog ?? DiagnosticLog.instance,
+        _isForeground = isForeground ?? _defaultIsForeground,
         _retryDelay = retryDelay ??
             ((attempt) => Duration(
                   seconds: _retrySeconds[attempt <= 1
@@ -112,7 +178,95 @@ class FlutterNativeCollector implements NativeCollector {
                       : (attempt >= _retrySeconds.length
                           ? _retrySeconds.length - 1
                           : attempt - 1)],
-                ));
+                )) {
+    _installListenFailureHook();
+  }
+
+  /// B04 修复:EventChannel 的平台 listen 方法抛错时,Flutter 框架不会把异常
+  /// 发给该 stream 的 onError,而是走 FlutterError.reportError(同时被
+  /// main.dart 的 zone 守卫记为 frameworkError)。这里链式挂载一个钩子,
+  /// 识别出定位流 listen 失败后走统一失败链路,避免"重试链以为重订阅成功"
+  /// 的僵尸状态。钩子只处理 subscribe 后尚未确认成功的窗口,平时是惰性的。
+  void _installListenFailureHook() {
+    final previous = FlutterError.onError;
+    FlutterError.onError = (FlutterErrorDetails details) {
+      try {
+        _notePlatformListenFailure(details.exception);
+      } catch (_) {
+        // 钩子自身绝不能抛异常,否则会污染框架的错误上报链。
+      }
+      previous?.call(details);
+    };
+  }
+
+  void _notePlatformListenFailure(Object exception) {
+    if (_pendingListenAt == null) return;
+    if (!_isForegroundServiceStartRejected(exception)) return;
+    _pendingListenAt = null;
+    final token = _activeToken;
+    if (token == null) return;
+    _log.record(DiagnosticEvent.listenSetupFailed, error: exception);
+    // 平台 onListen 在 native 侧先 listenerCount++ 再抛错;走标准失败链路
+    // cancel 僵尸订阅,把计数平衡回来,再按前后台决定立即重试或挂起。
+    unawaited(_handleStreamFailure(token, _generation, exception));
+  }
+
+  /// 只识别"后台(重)启动前台定位服务被系统拒绝"这一类错误,
+  /// 其他 frameworkError(如渲染异常)一律放行给原来的 handler。
+  bool _isForegroundServiceStartRejected(Object error) {
+    if (error is! PlatformException) return false;
+    final message = error.message ?? '';
+    return message.contains('ForegroundServiceStartNotAllowedException') ||
+        (message.contains('startForeground') && message.contains('not allowed'));
+  }
+
+  /// B04 修复:回到前台时的恢复入口。若定位流曾因后台挂起
+  /// ([_retryDeferredForForeground])、看门狗触发或长时间静默,立即取消旧订阅
+  /// 并重建,而不是等下一个看门狗/重试周期。流健康时是空操作,不重复订阅。
+  void notifyForegroundResumed() {
+    unawaited(_recoverOnForegroundResumed());
+  }
+
+  Future<void> _recoverOnForegroundResumed() async {
+    if (_resumeRecovering) return;
+    final token = _activeToken;
+    final config = _activeConfig;
+    if (token == null || config == null) return;
+    if (!_retryDeferredForForeground &&
+        !_watchdogFired &&
+        !_silenceBeyondLimit()) {
+      return;
+    }
+    _resumeRecovering = true;
+    try {
+      _retryDeferredForForeground = false;
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _generation++;
+      final old = _subscription;
+      _subscription = null;
+      try {
+        await old?.cancel();
+      } catch (cancelError, stack) {
+        _log.record(DiagnosticEvent.streamCancelFailed,
+            error: cancelError, stack: stack);
+      }
+      if (_activeToken != token || _activeConfig == null) return;
+      // 置 1 让首个定位点触发 streamRecovered,从而清掉"后台中断"等提示。
+      _retryAttempt = 1;
+      _subscribe(_settings(config), token);
+      _lastPositionAt = DateTime.now();
+      _watchdogFired = false;
+    } finally {
+      _resumeRecovering = false;
+    }
+  }
+
+  bool _silenceBeyondLimit() {
+    final last = _lastPositionAt;
+    if (last == null) return false;
+    return DateTime.now().difference(last) >= _watchdogSilenceLimit;
+  }
 
   @override
   Future<CollectorStartOutcome> start(
@@ -174,6 +328,9 @@ class FlutterNativeCollector implements NativeCollector {
     _retryTimer = null;
     _stopWatchdog();
     _generation++;
+    // 用户主动暂停:清掉后台挂起态,避免回前台时重建已暂停的流。
+    _pendingListenAt = null;
+    _retryDeferredForForeground = false;
     await _subscription?.cancel();
     _subscription = null;
     await _pendingDelivery;
@@ -211,6 +368,9 @@ class FlutterNativeCollector implements NativeCollector {
       _retryTimer = null;
       _stopWatchdog();
       _generation++;
+      // 结束录制:清掉后台挂起态,保证无残留订阅/定时器。
+      _pendingListenAt = null;
+      _retryDeferredForForeground = false;
       await _subscription?.cancel();
       _subscription = null;
       await _pendingDelivery;
@@ -288,6 +448,8 @@ class FlutterNativeCollector implements NativeCollector {
   void _subscribe(LocationSettings settings, String token) {
     final generation = ++_generation;
     _log.record(DiagnosticEvent.streamSubscribed, attempt: _retryAttempt);
+    // B04:平台 listen 抛错走 FlutterError 而非 stream onError,钩子靠该标记识别。
+    _pendingListenAt = DateTime.now();
     _subscription = _positionStream(settings).listen(
       (position) {
         if (_activeToken != token || generation != _generation) {
@@ -301,6 +463,8 @@ class FlutterNativeCollector implements NativeCollector {
           DiagnosticEvent.positionReceived,
           callbackCount: ++_callbackCount,
         );
+        // 首个回调到达说明平台 listen 成功,订阅已确认。
+        _pendingListenAt = null;
         _lastPositionAt = DateTime.now();
         _watchdogFired = false;
         // 投递链自愈:单次投递失败不得污染整条链,否则后续所有定位点会被静默丢弃。
@@ -310,9 +474,12 @@ class FlutterNativeCollector implements NativeCollector {
         );
       },
       onError: (Object error) {
+        // 流错误即 listen 结果已知,不再需要钩子兜底。
+        _pendingListenAt = null;
         unawaited(_handleStreamFailure(token, generation, error));
       },
       onDone: () {
+        _pendingListenAt = null;
         unawaited(
           _handleStreamFailure(token, generation, StateError('定位流意外结束')),
         );
@@ -365,6 +532,8 @@ class FlutterNativeCollector implements NativeCollector {
     Object error,
   ) async {
     if (_activeToken != token || generation != _generation) return;
+    // 流错误即 listen 结果已知,不再需要 FlutterError 钩子兜底。
+    _pendingListenAt = null;
     _log.record(
       DiagnosticEvent.streamFailed,
       error: error,
@@ -414,6 +583,17 @@ class FlutterNativeCollector implements NativeCollector {
     _retryTimer = Timer(retryDelay, () {
       _retryTimer = null;
       if (_activeToken != token || _activeConfig == null) return;
+      // B04 修复:后台(重)订阅必抛 ForegroundServiceStartNotAllowedException,
+      // 且抛错点在 native listenerCount++ 之后、Dart cancel 之前,
+      // 会泄漏计数导致结束旅行时 native 拒绝停止服务。
+      // 因此后台不再尝试订阅,直接挂起,等回到前台由 notifyForegroundResumed 恢复。
+      if (!_isForeground()) {
+        _retryDeferredForForeground = true;
+        _log.record(DiagnosticEvent.retryDeferred, attempt: _retryAttempt);
+        _safeNotify(() =>
+            onTemporaryError?.call(BackgroundLocationInterruptedError()));
+        return;
+      }
       _log.record(
         DiagnosticEvent.retryStarted,
         attempt: _retryAttempt,
@@ -512,6 +692,8 @@ class FlutterNativeCollector implements NativeCollector {
     _retryTimer = null;
     _stopWatchdog();
     _generation++;
+    _pendingListenAt = null;
+    _retryDeferredForForeground = false;
     await _subscription?.cancel();
     _subscription = null;
     await _pendingDelivery;

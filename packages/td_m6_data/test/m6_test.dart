@@ -286,6 +286,41 @@ void main() {
       expect(h.adb.rows('SELECT id FROM media_asset WHERE id = ?', [media]),
           isEmpty);
     });
+
+    test('永久删除防护:未关闭会话拒绝 trash 与 purge,会话关闭后可清除', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final media = h.media(trip, [h.step(trip)]);
+      h.activeSession(trip);
+
+      // M1 trash 入口拒绝;M6 协同路径继承该防护。
+      expect(() => h.m6.tripDeletionFlow.trash(trip, h.ctx()),
+          throwsA(isA<InvalidStateError>()));
+
+      // 直接置 deleted_at 模拟已进入回收站的遗留状态:purge 入队仍被拒。
+      h.adb.db.execute(
+          'UPDATE trip SET deleted_at = ? WHERE id = ?', [h.nowMs, trip]);
+      expect(() => h.m6.tripDeletionFlow.purge(trip, h.ctx()),
+          throwsA(isA<InvalidStateError>()));
+      expect(h.m6.runOnePendingJob(), isFalse, reason: '没有任务被入队');
+      expect(h.adb.rows('SELECT id FROM trip WHERE id = ?', [trip]), isNotEmpty,
+          reason: '拒绝路径不得删除任何数据');
+
+      // 会话关闭后可正常清除,会话行与媒体一并清理。
+      h.adb.db.execute(
+          "UPDATE recording_session SET state = 'stopped', desired_state = 'stopped' WHERE trip_id = ?",
+          [trip]);
+      h.m6.tripDeletionFlow.purge(trip, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      expect(h.adb.rows('SELECT id FROM trip WHERE id = ?', [trip]), isEmpty);
+      expect(
+          h.adb.rows('SELECT id FROM recording_session WHERE trip_id = ?',
+              [trip]),
+          isEmpty);
+      expect(h.adb.rows('SELECT id FROM media_asset WHERE id = ?', [media]),
+          isEmpty);
+    });
   });
 
   group('M6 扩展边界与鲁棒性验证', () {

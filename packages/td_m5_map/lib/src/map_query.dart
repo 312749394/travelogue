@@ -70,6 +70,67 @@ class MapQuery {
     }
 
     final markers = <MapMarker>[];
+    // B01:原始定位点与停留必须可见。routes 只来自已分析的 segment,
+    // markers 之前只来自足迹/建议——新建旅行首点入库后地图一片空白。
+    // 这里补上:最新原始点(livePoint 标记)+当前分析轮的停留(stay 标记)。
+    final rawPoints = adb.rows('''
+      SELECT id, lat, lng, captured_at_utc, ingest_seq FROM raw_track_point
+      WHERE trip_id = ? AND lat IS NOT NULL AND lng IS NOT NULL
+      ORDER BY ingest_seq DESC LIMIT 1
+    ''', [tripId]);
+    var rawPointCount = 0;
+    final rawCountRow = adb.rows(
+        'SELECT COUNT(*) AS c, COALESCE(MAX(ingest_seq), 0) AS wm'
+        ' FROM raw_track_point WHERE trip_id = ? AND lat IS NOT NULL'
+        ' AND lng IS NOT NULL',
+        [tripId]);
+    rawPointCount = dbInt(rawCountRow.first['c']) ?? 0;
+    final rawWatermark = dbInt(rawCountRow.first['wm']) ?? 0;
+    for (final row in rawPoints) {
+      final c = Coordinate(dbDouble(row['lat'])!, dbDouble(row['lng'])!);
+      if (viewport != null && !viewport.contains(c)) continue;
+      if (dateRange != null &&
+          !(dateRange).overlaps(
+              dbInt(row['captured_at_utc']), dbInt(row['captured_at_utc']))) {
+        continue;
+      }
+      markers.add(MapMarker(
+          featureId: 'livepoint:${row['id']}',
+          kind: MapFeatureKind.livePoint,
+          entityId: row['id'] as String,
+          coordinate: c,
+          label: '当前位置',
+          atUtc: dbInt(row['captured_at_utc'])));
+    }
+    var stayCount = 0;
+    if (runId != null) {
+      for (final row in adb.rows('''
+        SELECT id, center_lat, center_lng, arrival_utc, departure_utc
+        FROM stay WHERE analysis_run_id = ? AND trip_id = ?
+        ORDER BY arrival_utc, id
+      ''', [runId, tripId])) {
+        stayCount++;
+        final c = Coordinate(
+            dbDouble(row['center_lat'])!, dbDouble(row['center_lng'])!);
+        if (viewport != null && !viewport.contains(c)) continue;
+        if (!(dateRange ?? const DateRange()).overlaps(
+            dbInt(row['arrival_utc']), dbInt(row['departure_utc']))) {
+          continue;
+        }
+        final arrival = dbInt(row['arrival_utc']);
+        final departure = dbInt(row['departure_utc']);
+        final label = (arrival != null && departure != null)
+            ? '停留 ${((departure - arrival) / 60000).round()} 分钟'
+            : '停留中';
+        markers.add(MapMarker(
+            featureId: 'stay:${row['id']}',
+            kind: MapFeatureKind.stay,
+            entityId: row['id'] as String,
+            coordinate: c,
+            label: label,
+            atUtc: arrival));
+      }
+    }
     for (final row in adb.rows('''
       SELECT id, lat, lng, title, place_name_snapshot, start_utc FROM step
       WHERE trip_id = ? AND status = 'confirmed' AND visibility = 'visible'
@@ -111,7 +172,8 @@ class MapQuery {
         "AND state IN ('queued','running','waiting')",
         [tripId]);
     final sceneRevision =
-        '${dbInt(trip.first['revision']) ?? 0}:${runId ?? 'none'}:${_stepRevision(tripId)}';
+        '${dbInt(trip.first['revision']) ?? 0}:${runId ?? 'none'}:${_stepRevision(tripId)}'
+        ':raw$rawWatermark:stay$stayCount';
     if (revision != null && revision != sceneRevision) {
       throw ConflictError(0, '地图内容版本已变化');
     }
@@ -122,7 +184,8 @@ class MapQuery {
         gaps: gaps,
         markers: markers,
         baseMapState: baseMapAvailable ? 'available' : 'unavailable',
-        updating: dbInt(queued.first['c'])! > 0);
+        updating: dbInt(queued.first['c'])! > 0,
+        rawPointCount: rawPointCount);
   }
 
   MapFocus focusStep(String stepId) {
@@ -152,6 +215,7 @@ class MapQuery {
       'suggestion' => ('step_suggestion', MapFeatureKind.suggestion),
       'issue' => ('track_issue', MapFeatureKind.issue),
       'stay' => ('stay', MapFeatureKind.stay),
+      'livepoint' => ('raw_track_point', MapFeatureKind.livePoint),
       _ => throw InvalidInput('未知 feature 类型: $type'),
     };
     if (adb.rows('SELECT id FROM $table WHERE id = ?', [id]).isEmpty) {

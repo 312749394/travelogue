@@ -30,6 +30,7 @@ class AppRuntime extends ChangeNotifier {
   String? selectedTripId;
   String? selectedStepId;
   String? lastError;
+  String? locationWarning;
   bool busy = false;
   bool _jobsScheduled = false;
   Timer? _jobWakeTimer;
@@ -143,6 +144,7 @@ class AppRuntime extends ChangeNotifier {
     collector.onPosition = runtime._ingestPosition;
     collector.onError = (error) {
       runtime.lastError = runtime._message(error);
+      runtime.locationWarning = runtime.lastError;
       runtime.refresh();
       // A stream failure can arrive just before M1 commits its start result.
       // Reconcile on the next event-loop turn so the UI never stays "recording"
@@ -162,6 +164,7 @@ class AppRuntime extends ChangeNotifier {
       runtime.lastError = error is WatchdogTimeoutError
           ? watchdogMessage
           : temporaryLocationMessage;
+      runtime.locationWarning = runtime.lastError;
       runtime.refresh();
     };
     collector.onRecovered = () {
@@ -235,7 +238,23 @@ class AppRuntime extends ChangeNotifier {
         '定位点被拒收(${ack.rejected.map((r) => r.reason).join(',')}):未保存',
       );
     }
+    locationWarning = null;
+    refresh();
   }
+
+  bool hasFirstFixForSession(String sessionId) =>
+      (database.rows(
+        'SELECT COUNT(*) AS c FROM raw_track_point WHERE session_id = ? AND lat IS NOT NULL',
+        [sessionId],
+      ).first['c'] as int) > 0;
+
+  bool hasFirstFixForTrip(String tripId) =>
+      (database.rows(
+        "SELECT COUNT(*) AS c FROM raw_track_point p "
+        "JOIN recording_session s ON s.id = p.session_id "
+        "WHERE s.trip_id = ? AND s.state = 'recording' AND p.lat IS NOT NULL",
+        [tripId],
+      ).first['c'] as int) > 0;
 
   CommandContext _context(String operation, {int? expectedRevision}) =>
       CommandContext(
@@ -470,6 +489,12 @@ class AppRuntime extends ChangeNotifier {
             result.value.blockedReason ?? '无法开始位置记录',
           );
         }
+        locationWarning = null;
+        final sessionId = result.value.sessionId;
+        if (sessionId != null) {
+          final token = m1.recordingQuery.byId(sessionId)?.nativeSessionToken;
+          if (token != null) unawaited(collector.primeFirstFix(token));
+        }
       });
 
   Future<void> toggleRecording() => _perform(() async {
@@ -479,11 +504,17 @@ class AppRuntime extends ChangeNotifier {
         if (session == null || session.state == 'blocked') {
           await startRecordingFor(detail.trip.id);
         } else if (session.state == 'paused') {
-          await m1.flow.resume(
+          final result = await m1.flow.resume(
             session.id,
             _context('resume-recording',
                 expectedRevision: detail.trip.revision),
           );
+          if (!result.value.ok) {
+            throw InvalidStateError(result.value.blockedReason ?? '无法继续位置记录');
+          }
+          locationWarning = null;
+          final token = m1.recordingQuery.byId(session.id)?.nativeSessionToken;
+          if (token != null) unawaited(collector.primeFirstFix(token));
         } else {
           await m1.flow.pause(
             session.id,

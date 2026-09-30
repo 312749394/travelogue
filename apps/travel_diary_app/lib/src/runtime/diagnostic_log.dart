@@ -34,6 +34,13 @@ enum DiagnosticEvent {
   retryStarted,
   streamRecovered,
   watchdogTimeout,
+  /// B04 修复:平台 EventChannel listen 抛错(如后台启动前台服务被系统拒绝)
+  /// 不会进入 stream onError,而是走 FlutterError.reportError。钩子捕获后
+  /// 走标准失败链路,保证 cancel 能平衡 native 侧 listenerCount。
+  listenSetupFailed,
+  /// B04 修复:重试定时器触发时应用在后台,直接(重)订阅必抛
+  /// ForegroundServiceStartNotAllowedException,因此把重试挂起,等回到前台再恢复。
+  retryDeferred,
   ingestStarted,
   ingestAcknowledged,
   ingestRejected,

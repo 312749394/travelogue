@@ -96,6 +96,9 @@ class _RuntimeTripDetail extends StatelessWidget {
     }
     final session = detail.openSession;
     final recording = session?.state == 'recording';
+    final hasFirstFix = recording &&
+        session != null &&
+        runtime.hasFirstFixForSession(session.id);
     final paused = session?.state == 'paused';
     final reviewCount = runtime.reviewItems.length;
     final timeline = runtime.timeline;
@@ -217,9 +220,11 @@ class _RuntimeTripDetail extends StatelessWidget {
               color: Theme.of(context).colorScheme.surface,
               elevation: 0,
               child: RecordingBar(
-                active: recording,
+                active: recording && hasFirstFix &&
+                    runtime.locationWarning == null,
                 statusText: recording
-                    ? '正在记录位置'
+                    ? (runtime.locationWarning ??
+                        (hasFirstFix ? '正在记录位置' : '等待首个定位点'))
                     : (paused
                         ? '记录已暂停'
                         : (session?.state == 'blocked'

@@ -138,7 +138,7 @@ class PlaceResolution {
       {this.candidate, this.fromCache = false, this.unavailable = false});
 }
 
-enum MapFeatureKind { step, suggestion, issue, stay }
+enum MapFeatureKind { step, suggestion, issue, stay, livePoint }
 
 class MapMarker {
   final String featureId;
@@ -194,6 +194,11 @@ class MapScene {
   final List<MapMarker> markers;
   final String baseMapState;
   final bool updating;
+
+  /// 已入库原始定位点数量(含尚未被分析产出 segment/stay 的点)。
+  /// UI 空态据此区分"等待首个定位点"与"路线生成中",而不是只看 routes/markers。
+  final int rawPointCount;
+
   const MapScene(
       {required this.tripId,
       required this.revision,
@@ -201,7 +206,8 @@ class MapScene {
       required this.gaps,
       required this.markers,
       required this.baseMapState,
-      required this.updating});
+      required this.updating,
+      this.rawPointCount = 0});
 }
 
 class MapFocus {

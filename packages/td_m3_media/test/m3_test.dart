@@ -306,6 +306,77 @@ void main() {
       expect(degraded.isOriginal, isFalse);
       expect(degraded.note, contains('thumbnail_only'));
     });
+
+    group('B02 缩略图缓存清除后重建', () {
+      test('删除 thumb 文件后从托管原图重建并回写', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.newTrip('杭州慢游');
+        final t = day + 10 * 60 * minute;
+        h.photos.addAsset('b02a', capturedAtUtc: t);
+        h.m3.index.scan(tripId: trip, ctx: h.ctx());
+        h.drainJobs();
+        final media = h.m3.query.list(MediaFilter(tripId: trip)).items.first;
+        h.m3.storage.ensureManagedCopy([media.id]);
+        h.drainJobs();
+
+        // 首次读取生成缩略图缓存。
+        final first = h.m3.reader.thumbnail(media.id);
+        expect(first.source, 'thumbFile');
+        final thumbFile = File(h.m3.files.thumbPath(media.id));
+        expect(thumbFile.existsSync(), isTrue);
+
+        // 模拟 M6 清理缩略图缓存：删掉 thumb 文件。
+        thumbFile.deleteSync();
+        expect(thumbFile.existsSync(), isFalse);
+
+        // 重建：从托管原图恢复并回写缓存文件。
+        final rebuilt = h.m3.reader.thumbnail(media.id);
+        expect(rebuilt.isOriginal, isFalse);
+        expect(rebuilt.source, 'managedCopy');
+        expect(thumbFile.existsSync(), isTrue);
+        // 再次读取命中缓存。
+        expect(h.m3.reader.thumbnail(media.id).source, 'thumbFile');
+      });
+
+      test('托管原图缺失但平台可读时从平台重建', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.newTrip('杭州慢游');
+        final t = day + 10 * 60 * minute;
+        h.photos.addAsset('b02b', capturedAtUtc: t);
+        h.m3.index.scan(tripId: trip, ctx: h.ctx());
+        h.drainJobs();
+        final media = h.m3.query.list(MediaFilter(tripId: trip)).items.first;
+        // 不做托管复制，直接删 thumb（扫描时生成的）。
+        final thumbFile = File(h.m3.files.thumbPath(media.id));
+        if (thumbFile.existsSync()) thumbFile.deleteSync();
+        final rebuilt = h.m3.reader.thumbnail(media.id);
+        expect(rebuilt.isOriginal, isFalse);
+        expect(rebuilt.source, 'platformLocal');
+        expect(thumbFile.existsSync(), isTrue);
+      });
+
+      test('所有来源均缺失时抛 SourceUnavailable', () {
+        final h = Harness();
+        addTearDown(h.dispose);
+        final trip = h.newTrip('杭州慢游');
+        final t = day + 10 * 60 * minute;
+        h.photos.addAsset('b02c', capturedAtUtc: t);
+        h.m3.index.scan(tripId: trip, ctx: h.ctx());
+        h.drainJobs();
+        final media = h.m3.query.list(MediaFilter(tripId: trip)).items.first;
+        final thumbFile = File(h.m3.files.thumbPath(media.id));
+        if (thumbFile.existsSync()) thumbFile.deleteSync();
+        // 平台也读不到。
+        h.photos.localFailReasons['b02c'] = 'missing';
+        setAvailability(h, media.id, MediaAvailability.permissionLost);
+        expect(
+          () => h.m3.reader.thumbnail(media.id),
+          throwsA(isA<SourceUnavailable>()),
+        );
+      });
+    });
   });
 
   group('托管复制协议', () {

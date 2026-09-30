@@ -532,10 +532,16 @@ class AnalysisEngine {
     if (plan.prevRunId != null) {
       carriedStays.addAll(adb.rows('''
         SELECT * FROM stay WHERE analysis_run_id = ?
-          AND departure_utc IS NOT NULL
-          AND (departure_utc < ? OR arrival_utc > ?)
+          AND (
+            (departure_utc IS NOT NULL
+              AND (departure_utc < ? OR arrival_utc > ?))
+            -- 修复:与窗口之间隔着缺口、既不会被前瞻扩展拉入窗口也不会被
+            -- 重算重建的尾部开放停留,必须原样保留;否则发布时会被当作
+            -- 残余行删除,尾部开放停留静默丢失。
+            OR (departure_utc IS NULL AND arrival_utc > ?)
+          )
         ORDER BY arrival_utc
-      ''', [plan.prevRunId, plan.contextStart, plan.contextEnd]));
+      ''', [plan.prevRunId, plan.contextStart, plan.contextEnd, plan.contextEnd]));
       carriedSegments.addAll(adb.rows('''
         SELECT * FROM segment WHERE analysis_run_id = ?
           AND (end_utc < ? OR start_utc > ?)
@@ -561,7 +567,10 @@ class AnalysisEngine {
     ];
     final backwardStays = [
       for (final r in carriedStays)
-        if ((r['departure_utc'] as int) <= plan.contextStart) r,
+        // 开放停留(departure NULL)只会是窗口之后的尾部停留,不参与回看种子;
+        // 判空避免把窗口之后的开放停留误当种子。
+        if (r['departure_utc'] != null &&
+            (r['departure_utc'] as int) <= plan.contextStart) r,
     ];
     if (backwardSegs.isNotEmpty) {
       backwardLastSeg = backwardSegs.reduce((a, b) =>

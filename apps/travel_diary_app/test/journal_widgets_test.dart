@@ -49,6 +49,26 @@ void main() {
       expect(find.text('空间'), findsOneWidget);
     });
 
+    testWidgets('StampLabel 在 ListView 中不被横向拉满（回归）', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: const [StampLabel(text: '空间')],
+            ),
+          ),
+        ),
+      );
+      final stampPaint = find.descendant(
+        of: find.byType(StampLabel),
+        matching: find.byType(CustomPaint),
+      );
+      final labelSize = tester.getSize(stampPaint.first);
+      final listSize = tester.getSize(find.byType(ListView).first);
+      // 印章标签应收紧为内容宽度，远小于列表宽度
+      expect(labelSize.width, lessThan(listSize.width * 0.5));
+    });
+
     testWidgets('WavyDivider 渲染', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(

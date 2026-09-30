@@ -24,7 +24,7 @@ class PolaroidPhoto extends StatelessWidget {
   final bool showTape;
   final double borderRadius;
 
-  double get _tilt => ((seed * 2654435761) % 100 / 100 - 0.5) * 0.07; // ±2°
+  double get _tilt => ((seed * 2654435761) % 100 / 100 - 0.5) * 0.105; // ±3°
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +35,8 @@ class PolaroidPhoto extends StatelessWidget {
         children: [
           Container(
             width: width,
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            // 拍立得：下边更宽，留 caption 位
+            padding: EdgeInsets.fromLTRB(8, 8, 8, caption == null ? 16 : 10),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(borderRadius),

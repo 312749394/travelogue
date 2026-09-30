@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import 'hand_drawn.dart';
 
-/// 手账纸片卡片：暖纸底 + 柔阴影，无硬边框。
+/// 手账纸片卡片：暖纸底 + 纸张纹理 + 柔阴影，无硬边框。
 class JournalCard extends StatelessWidget {
   const JournalCard({
     super.key,
@@ -19,29 +22,81 @@ class JournalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(borderRadius),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1F8A6B4A), // 暖棕 12%
-            blurRadius: 16,
-            offset: Offset(0, 6),
+    final radius = BorderRadius.circular(borderRadius);
+    final card = Stack(
+      children: [
+        Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: radius,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1F8A6B4A), // 暖棕 12%
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: child,
+          child: child,
+        ),
+        // 纸张纹理浮层：极淡的纤维与斑点，盖在内容上才有"纸"的感觉
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: radius,
+              child: const CustomPaint(painter: _PaperGrainPainter()),
+            ),
+          ),
+        ),
+      ],
     );
     if (onTap == null) return card;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: radius,
         child: card,
       ),
     );
   }
+}
+
+/// 纸张纹理：确定性分布的淡色纤维短线与斑点。
+class _PaperGrainPainter extends CustomPainter {
+  const _PaperGrainPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hd = HandDrawn(20260930);
+    // 纤维短线
+    final fiber = Paint()
+      ..color = const Color(0xFF8A6B4A).withValues(alpha: 0.05)
+      ..strokeWidth = 0.8;
+    for (var i = 0; i < 90; i++) {
+      final x = hd.r(i * 2) * size.width;
+      final y = hd.r(i * 2 + 1) * size.height;
+      final len = 3 + hd.r(i * 3 + 5) * 9;
+      final ang = hd.r(i * 4 + 9) * 3.1416;
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(x + len * math.cos(ang), y + len * math.sin(ang)),
+        fiber,
+      );
+    }
+    // 淡斑点
+    final dot = Paint()
+      ..color = const Color(0xFF8A6B4A).withValues(alpha: 0.04);
+    for (var i = 0; i < 60; i++) {
+      canvas.drawCircle(
+        Offset(hd.r(500 + i * 2) * size.width, hd.r(501 + i * 2) * size.height),
+        0.6 + hd.r(502 + i) * 1.4,
+        dot,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

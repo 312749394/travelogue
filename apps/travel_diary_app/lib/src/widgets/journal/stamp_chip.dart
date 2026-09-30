@@ -22,7 +22,10 @@ class StampChip extends StatelessWidget {
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: selected ? AppColors.primary : AppColors.primarySoft,
+        // 未选中：牛皮纸底（设计稿里的标签纸质感）
+        color: selected
+            ? AppColors.primary
+            : AppColors.tape.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(8),
       ),
       child: CustomPaint(

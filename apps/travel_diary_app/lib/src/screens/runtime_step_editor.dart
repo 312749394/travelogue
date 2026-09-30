@@ -5,6 +5,7 @@ import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/media_thumbnail.dart';
+import '../widgets/journal/journal.dart';
 
 class RuntimeStepEditor extends StatefulWidget {
   const RuntimeStepEditor({super.key});
@@ -175,8 +176,8 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
         ),
       ),
       bottomNavigationBar: Material(
-        color: Theme.of(context).colorScheme.surface,
-        elevation: 8,
+        color: AppColors.canvas,
+        elevation: 0,
         child: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(
@@ -188,12 +189,15 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton(
+              JournalButton(
+                label: _saving ? '保存中…' : '保存足迹',
                 onPressed: _saving ? null : _save,
-                child: Text(_saving ? '保存中…' : '保存足迹'),
               ),
               const SizedBox(height: AppSpace.xs),
-              const Text('移除关联不会删除手机相册原图'),
+              const Text(
+                '移除关联不会删除手机相册原图',
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
             ],
           ),
         ),
@@ -326,31 +330,41 @@ class _PhotoTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: selected ? '已选择照片，点击取消选择' : '选择照片',
-      child: Material(
-        clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: InkWell(
-          onTap: onTap,
+      child: GestureDetector(
+        onTap: onTap,
         child: Stack(
-          fit: StackFit.expand,
+          clipBehavior: Clip.none,
           children: [
-            if (item != null)
-              MediaThumbnail(
-                mediaId: item!.id,
-                cacheWidth: 240,
-              )
-            else
-              const Center(child: Icon(Icons.broken_image_outlined)),
+            PolaroidPhoto(
+              seed: (item?.id ?? '').hashCode,
+              width: 120,
+              showTape: false,
+              caption: null,
+              image: item != null
+                  ? MediaThumbnail(
+                      mediaId: item!.id,
+                      cacheWidth: 240,
+                    )
+                  : const Center(child: Icon(Icons.broken_image_outlined)),
+            ),
             if (selected)
-              const Align(
-                alignment: Alignment.topRight,
-                child: Padding(
-                  padding: EdgeInsets.all(5),
-                  child: Icon(Icons.check_circle, color: AppColors.green),
+              Positioned(
+                top: -8,
+                right: -8,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  child: const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
                 ),
               ),
           ],
-          ),
         ),
       ),
     );

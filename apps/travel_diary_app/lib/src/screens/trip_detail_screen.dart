@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:td_m4_journal/td_m4_journal.dart';
@@ -8,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/media_thumbnail.dart';
 import '../widgets/online_route_map.dart';
+import '../widgets/journal/journal.dart';
 
 class TripDetailScreen extends StatelessWidget {
   const TripDetailScreen({super.key});
@@ -55,14 +58,39 @@ class TripDetailScreen extends StatelessWidget {
                     const SizedBox(height: AppSpace.lg),
                     const _DateSelector(),
                     const SizedBox(height: AppSpace.md),
-                    _ConfirmedTimelineItem(
-                      onOpen: () =>
-                          Navigator.pushNamed(context, AppRoutes.stepEditor),
-                    ),
-                    const _MoveRow(),
-                    _SuggestionTimelineItem(
-                      onReview: () =>
-                          Navigator.pushNamed(context, AppRoutes.review),
+                    // 静态演示同样走左侧纵轴:日期印章压轴,卡片在右,与运行时一致。
+                    Stack(
+                      children: [
+                        const Positioned.fill(
+                          child: CustomPaint(painter: _TimelineRailPainter()),
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(
+                              width: 84,
+                              child: Center(
+                                child: StampDate(text: '9月22日', diameter: 60),
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  _ConfirmedTimelineItem(
+                                    onOpen: () => Navigator.pushNamed(
+                                        context, AppRoutes.stepEditor),
+                                  ),
+                                  const _MoveRow(),
+                                  _SuggestionTimelineItem(
+                                    onReview: () => Navigator.pushNamed(
+                                        context, AppRoutes.review),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -169,28 +197,13 @@ class _RuntimeTripDetail extends StatelessWidget {
                         },
                       )
                     else
-                      for (var index = 0; index < timeline.length; index++) ...[
-                        if (index == 0 ||
-                            timeline[index].step.localDate !=
-                                timeline[index - 1].step.localDate) ...[
-                          Text(
-                            _readableDate(timeline[index].step.localDate),
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontSize: 18),
-                          ),
-                          const SizedBox(height: AppSpace.sm),
-                        ],
-                        _RuntimeTimelineItem(
-                          item: timeline[index],
-                          onOpen: () {
-                            runtime.selectedStepId = timeline[index].step.id;
-                            Navigator.pushNamed(context, AppRoutes.stepEditor);
-                          },
-                        ),
-                        const SizedBox(height: AppSpace.md),
-                      ],
+                      _JournalTimeline(
+                        timeline: timeline,
+                        onOpenItem: (item) {
+                          runtime.selectedStepId = item.step.id;
+                          Navigator.pushNamed(context, AppRoutes.stepEditor);
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -200,18 +213,18 @@ class _RuntimeTripDetail extends StatelessWidget {
       ),
       bottomNavigationBar: detail.trip.phase == 'finished'
           ? Material(
-              color: Theme.of(context).colorScheme.surface,
+              color: AppColors.canvas,
               elevation: 0,
               child: SafeArea(
                 top: false,
                 minimum: const EdgeInsets.all(AppSpace.md),
-                child: FilledButton.icon(
+                child: JournalButton(
+                  label: '添加足迹',
+                  icon: const Icon(Icons.add_rounded),
                   onPressed: () {
                     runtime.beginNewStep();
                     Navigator.pushNamed(context, AppRoutes.stepEditor);
                   },
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('添加足迹'),
                 ),
               ),
             )
@@ -287,23 +300,149 @@ class _RuntimeTripDetail extends StatelessWidget {
   }
 }
 
+/// 手账时间线:左侧陶土金虚线纵轴,日期印章压在纵轴上,右侧足迹卡片。
+/// 与组件指引 5.2 一致:StampDate 属于纵轴,而不是卡片上方的居中标题。
+class _JournalTimeline extends StatelessWidget {
+  static const double railWidth = 84;
+
+  final List<TimelineItem> timeline;
+  final ValueChanged<TimelineItem> onOpenItem;
+
+  const _JournalTimeline({required this.timeline, required this.onOpenItem});
+
+  @override
+  Widget build(BuildContext context) {
+    // timeline 已按 localDate 排序,保持插入顺序即为日期分组。
+    final dates = <String>[];
+    final groups = <String, List<TimelineItem>>{};
+    for (final item in timeline) {
+      final date = item.step.localDate;
+      if (!groups.containsKey(date)) {
+        groups[date] = [];
+        dates.add(date);
+      }
+      groups[date]!.add(item);
+    }
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: CustomPaint(painter: _TimelineRailPainter()),
+        ),
+        Column(
+          children: [
+            for (final date in dates) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: railWidth,
+                    child: Center(
+                      child: StampDate(
+                        text: _readableDate(date),
+                        diameter: 60,
+                        seed: date.hashCode,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        for (final item in groups[date]!)
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(bottom: AppSpace.md),
+                            child: _RuntimeTimelineItem(
+                              item: item,
+                              onOpen: () => onOpenItem(item),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.sm),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 左侧纵轴:陶土金色虚线,印章中心线 x = 42。
+class _TimelineRailPainter extends CustomPainter {
+  static const double railCenterX = _JournalTimeline.railWidth / 2;
+
+  const _TimelineRailPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.gold.withValues(alpha: .8)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    const dash = 5.0;
+    const gap = 6.0;
+    // 从首个印章中心开始,避免顶部露出一截孤线。
+    var y = 30.0;
+    final endY = size.height - 4;
+    while (y < endY) {
+      canvas.drawLine(
+        Offset(railCenterX, y),
+        Offset(railCenterX, math.min(y + dash, endY)),
+        paint,
+      );
+      y += dash + gap;
+    }
+    // 末端顿笔点。
+    canvas.drawCircle(
+      Offset(railCenterX, endY),
+      3,
+      Paint()..color = AppColors.gold.withValues(alpha: .8),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _EmptyTimeline extends StatelessWidget {
   final VoidCallback onAdd;
   const _EmptyTimeline({required this.onAdd});
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => JournalCard(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.xxl),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             children: [
-              const Icon(Icons.auto_stories_outlined, size: 44),
+              const Icon(
+                Icons.auto_stories_outlined,
+                size: 44,
+                color: AppColors.primary,
+              ),
               const SizedBox(height: AppSpace.sm),
-              Text('还没有足迹', style: Theme.of(context).textTheme.titleLarge),
+              const Text(
+                '还没有足迹',
+                style: TextStyle(
+                  fontFamily: 'JournalSerif',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
               const SizedBox(height: AppSpace.xs),
-              const Text('添加此刻的地点和故事。'),
+              const Text(
+                '添加此刻的地点和故事。',
+                style: TextStyle(color: AppColors.muted),
+              ),
               const SizedBox(height: AppSpace.md),
-              FilledButton(onPressed: onAdd, child: const Text('添加足迹')),
+              JournalButton(
+                label: '添加足迹',
+                onPressed: onAdd,
+                expanded: false,
+              ),
             ],
           ),
         ),
@@ -323,111 +462,104 @@ class _RuntimeTimelineItem extends StatelessWidget {
         : _time(DateTime.fromMillisecondsSinceEpoch(step.startUtc!).toLocal());
     final imageId = item.coverMediaId;
     // B02:缩略图缺失时经 MediaThumbnail 降级重建,不再直接读盘判空。
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 52,
-          child: Text(
-            time,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Column(
-            children: [
-              Container(
-                width: 11,
-                height: 11,
-                decoration: BoxDecoration(
-                  color: step.status == 'confirmed'
-                      ? AppColors.green
-                      : AppColors.amber,
-                  shape: BoxShape.circle,
+    // 时间线纵轴已由 _JournalTimeline 绘制,条目不再自带圆点竖线;
+    // 时间收进卡片底部元信息行,状态用小圆点保留。
+    final confirmed = step.status == 'confirmed';
+    final title =
+        step.title?.isNotEmpty == true ? step.title! : '未命名足迹';
+    final body = step.body?.isNotEmpty == true
+        ? step.body!
+        : (step.placeNameSnapshot ?? step.localDate);
+    return Semantics(
+      button: true,
+      label: '打开足迹：$title',
+      child: JournalCard(
+        onTap: onOpen,
+        padding: const EdgeInsets.all(AppSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (imageId != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: PolaroidPhoto(
+                  seed: step.id.hashCode,
+                  width: 140,
+                  showTape: true,
+                  image: MediaThumbnail(
+                    mediaId: imageId,
+                    cacheWidth: 600,
+                  ),
                 ),
               ),
-              Container(
-                width: 1,
-                height: 72,
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(
-          child: Semantics(
-            button: true,
-            label: '打开足迹：${step.title?.isNotEmpty == true ? step.title! : time}',
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onOpen,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (imageId != null)
-                    SizedBox(
-                      height: 128,
-                      child: MediaThumbnail(
-                        mediaId: imageId,
-                        cacheWidth: 600,
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                step.title?.isNotEmpty == true
-                                    ? step.title!
-                                    : '未命名足迹',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            const Icon(Icons.arrow_outward_rounded, size: 19),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpace.xs),
-                        Text(
-                          step.body?.isNotEmpty == true
-                              ? step.body!
-                              : (step.placeNameSnapshot ?? step.localDate),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                        ),
-                        if (item.mediaCount > 1) ...[
-                          const SizedBox(height: AppSpace.xs),
-                          Text(
-                            '${item.mediaCount} 张照片',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'JournalSerif',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
                     ),
                   ),
-                ],
-              ),
+                ),
+                const Icon(
+                  Icons.arrow_outward_rounded,
+                  size: 19,
+                  color: AppColors.muted,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              body,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.muted,
+                height: 1.4,
               ),
             ),
-          ),
+            const SizedBox(height: AppSpace.xs),
+            Row(
+              children: [
+                Semantics(
+                  label: confirmed ? '已确认' : '待整理',
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: confirmed ? AppColors.primary : AppColors.gold,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.xs),
+                Text(
+                  time,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.muted,
+                  ),
+                ),
+                if (item.mediaCount > 1)
+                  Text(
+                    ' · ${item.mediaCount} 张照片',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -482,20 +614,11 @@ class _ConfirmedTimelineItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(width: 54, child: Text('09:40')),
-        const Padding(
-          padding: EdgeInsets.only(top: 5),
-          child: Icon(Icons.circle, color: AppColors.green, size: 14),
-        ),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(
-          child: Semantics(
-            button: true,
-            label: '打开已确认足迹',
-            child: Card(
+    // 静态演示也走左侧纵轴布局:时间轴与日期印章由外层统一绘制,这里只出卡片。
+    return Semantics(
+      button: true,
+      label: '打开已确认足迹',
+      child: Card(
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: onOpen,
@@ -542,11 +665,8 @@ class _ConfirmedTimelineItem extends StatelessWidget {
                   ],
                 ),
               ),
-              ),
             ),
           ),
-        ),
-      ],
     );
   }
 }
@@ -557,7 +677,7 @@ class _MoveRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(72, AppSpace.sm, 0, AppSpace.sm),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
       child: Row(
         children: [
           Icon(
@@ -578,17 +698,8 @@ class _SuggestionTimelineItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(width: 54, child: Text('12:10')),
-        const Padding(
-          padding: EdgeInsets.only(top: 5),
-          child: Icon(Icons.circle, color: AppColors.amber, size: 14),
-        ),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(
-          child: Container(
+    // 静态演示也走左侧纵轴布局:时间轴与日期印章由外层统一绘制,这里只出卡片。
+    return Container(
             padding: const EdgeInsets.all(AppSpace.md),
             decoration: BoxDecoration(
               color: Theme.of(context).brightness == Brightness.dark
@@ -624,9 +735,6 @@ class _SuggestionTimelineItem extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ],
     );
   }
 }

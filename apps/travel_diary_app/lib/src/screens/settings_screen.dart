@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
+import '../widgets/journal/journal.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -23,29 +24,33 @@ class SettingsScreen extends StatelessWidget {
             children: [
               const ScreenHeader(title: '设置与数据'),
               const SizedBox(height: AppSpace.lg),
-              const SectionLabel('偏好'),
+              const StampLabel(text: '偏好'),
               const SizedBox(height: AppSpace.sm),
-              Card(
+              JournalCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     SwitchListTile(
                       title: const Text('使用公制单位'),
                       subtitle: const Text('距离显示为公里'),
                       value: metric,
+                      activeThumbColor: AppColors.primary,
                       onChanged: (value) => _update(
                         context,
                         {'units': value ? 'metric' : 'imperial'},
                       ),
                     ),
-                    const Divider(height: 1),
+                    const _DashedDivider(),
                     const ListTile(
-                      leading: Icon(Icons.map_outlined),
+                      leading: Icon(Icons.map_outlined,
+                          color: AppColors.primary),
                       title: Text('地图与路线'),
                       subtitle: Text('同意后加载高德在线底图；断网时仍可查看本地路线'),
                     ),
-                    const Divider(height: 1),
+                    const _DashedDivider(),
                     ListTile(
-                      leading: const Icon(Icons.shield_outlined),
+                      leading: const Icon(Icons.shield_outlined,
+                          color: AppColors.primary),
                       title: const Text('关闭高德在线地图'),
                       subtitle: const Text('撤回同意；再次进入旅行时可重新启用'),
                       onTap: () async {
@@ -66,25 +71,38 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpace.lg),
-              const SectionLabel('本机存储'),
+              const StampLabel(text: '本机存储'),
               const SizedBox(height: AppSpace.sm),
-              Card(
+              JournalCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.storage_outlined),
+                      leading: const Icon(Icons.storage_outlined,
+                          color: AppColors.primary),
                       title: const Text('已使用空间'),
                       subtitle: Text(
                         '数据库 ${_size(usage.databaseBytes)} · '
                         '照片 ${_size(usage.managedMediaBytes)} · '
                         '缓存 ${_size(usage.thumbnailBytes + usage.mapCacheBytes)}',
                       ),
-                      trailing: Text(_size(usage.totalBytes)),
+                      trailing: Text(
+                        _size(usage.totalBytes),
+                        style: const TextStyle(
+                          fontFamily: 'JournalSerif',
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
                     ),
-                    const Divider(height: 1),
+                    const _DashedDivider(),
                     ListTile(
-                      leading: const Icon(Icons.cleaning_services_outlined),
-                      title: const Text('清理可重建缓存'),
+                      leading: const Icon(Icons.cleaning_services_outlined,
+                          color: AppColors.primary),
+                      title: const Text(
+                        '清理可重建缓存',
+                        style: TextStyle(color: AppColors.primary),
+                      ),
                       subtitle: const Text('仅清理缩略图'),
                       onTap: () => _clearCache(context),
                     ),
@@ -92,21 +110,25 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpace.lg),
-              const SectionLabel('数据备份'),
+              const StampLabel(text: '数据备份'),
               const SizedBox(height: AppSpace.sm),
-              Card(
+              JournalCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.backup_outlined),
+                      leading: const Icon(Icons.backup_outlined,
+                          color: AppColors.primary),
                       title: const Text('生成完整备份'),
                       subtitle: const Text('包括旅行、路线、日记和已托管的照片'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
+                      trailing: const Icon(Icons.chevron_right_rounded,
+                          color: AppColors.muted),
                       onTap: runtime.busy ? null : () => _backup(context),
                     ),
-                    const Divider(height: 1),
+                    const _DashedDivider(),
                     const ListTile(
-                      leading: Icon(Icons.lock_outline_rounded),
+                      leading: Icon(Icons.lock_outline_rounded,
+                          color: AppColors.primary),
                       title: Text('本地优先'),
                       subtitle: Text('备份由你选择保存位置或分享方式'),
                     ),
@@ -193,4 +215,39 @@ class SettingsScreen extends StatelessWidget {
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
+}
+
+/// 手账风虚线分隔线。
+class _DashedDivider extends StatelessWidget {
+  const _DashedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+      child: CustomPaint(
+        size: const Size(double.infinity, 1),
+        painter: _DashedLinePainter(),
+      ),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.border
+      ..strokeWidth = 1;
+    const dash = 5.0;
+    const gap = 4.0;
+    var x = 0.0;
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, 0), Offset(x + dash, 0), paint);
+      x += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

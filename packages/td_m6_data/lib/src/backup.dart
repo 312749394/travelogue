@@ -127,22 +127,46 @@ class BackupFlow {
           [now(), planId]);
       if (snapshot.existsSync()) snapshot.deleteSync();
       adb.db.execute("VACUUM INTO '${_sqlString(snapshot.absolute.path)}'");
+      // 以执行时的快照库为准复核媒体清单:preflight 之后新索引的媒体必须
+      // 进入备份,否则还原后 managed_media 行没有对应文件;preflight 之后
+      // 被删除的媒体不再打包。plan.media 只是预览估算,不是打包依据。
+      var mediaRows = const <Map<String, Object?>>[];
+      var tripCount = 0;
+      AppDatabase? staged;
+      try {
+        staged = AppDatabase.file(snapshot.path);
+        final tripFilter = plan.options.includeTrashed
+            ? ''
+            : 'WHERE a.trip_id IS NULL OR t.deleted_at IS NULL';
+        mediaRows = staged.rows('''
+          SELECT DISTINCT a.id AS media_id, m.relative_path, m.byte_size,
+            m.copy_state
+          FROM media_asset a
+          LEFT JOIN managed_media m ON m.media_id = a.id
+          LEFT JOIN trip t ON t.id = a.trip_id
+          $tripFilter
+          ORDER BY a.id
+        ''');
+        tripCount = dbInt(staged
+            .rows(
+                'SELECT COUNT(*) AS c FROM trip${plan.options.includeTrashed ? '' : ' WHERE deleted_at IS NULL'}')
+            .first['c'])!;
+      } finally {
+        staged?.close();
+      }
       final payloads = <String, List<int>>{
         'database.sqlite': snapshot.readAsBytesSync(),
       };
       final missing = <String>[];
-      for (final item in plan.media) {
-        if (!item.available) {
-          missing.add(item.mediaId);
+      for (final row in mediaRows) {
+        final id = row['media_id'] as String;
+        final relative = dbText(row['relative_path']) ?? 'media/$id';
+        final file = _managedFile(managedRoot, relative);
+        if (row['copy_state'] != 'ready' || !file.existsSync()) {
+          missing.add(id);
           continue;
         }
-        final file = _managedFile(managedRoot, item.relativePath);
-        if (!file.existsSync()) {
-          missing.add(item.mediaId);
-          continue;
-        }
-        final safeName = _safeMediaEntry(item.mediaId, item.relativePath);
-        payloads[safeName] = file.readAsBytesSync();
+        payloads[_safeMediaEntry(id, relative)] = file.readAsBytesSync();
       }
       if (missing.isNotEmpty && !plan.options.allowIncomplete) {
         throw InvalidStateError('备份执行时发现 ${missing.length} 个媒体不可用');
@@ -158,7 +182,7 @@ class BackupFlow {
         'formatVersion': 1,
         'createdAtUtc': now(),
         'complete': missing.isEmpty,
-        'tripCount': plan.tripCount,
+        'tripCount': tripCount,
         'missingMediaIds': missing,
         'includeTrashed': plan.options.includeTrashed,
       };
@@ -185,7 +209,12 @@ class BackupFlow {
       adb.db.execute('''
         UPDATE backup_record SET state = 'succeeded', file_name = ?,
           incomplete_report = ?, updated_at = ? WHERE id = ?
-      ''', [finalFile.path, jsonEncode(missing), now(), planId]);
+      ''', [
+        finalFile.path,
+        missing.isEmpty ? null : jsonEncode(missing),
+        now(),
+        planId
+      ]);
       jobs.complete(job.jobId,
           resultJson: jsonEncode({'filePath': finalFile.path}));
       return finalFile.path;
@@ -198,6 +227,10 @@ class BackupFlow {
       rethrow;
     } finally {
       if (snapshot.existsSync()) snapshot.deleteSync();
+      final wal = File('${snapshot.path}-wal');
+      final shm = File('${snapshot.path}-shm');
+      if (wal.existsSync()) wal.deleteSync();
+      if (shm.existsSync()) shm.deleteSync();
     }
   }
 }

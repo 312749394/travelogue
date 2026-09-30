@@ -97,6 +97,97 @@ void main() {
           ]));
     });
 
+    test('执行时按快照复核:preflight 后新关联的媒体进入备份', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      h.media(trip, [h.step(trip)]);
+      final plan = h.m6.backupFlow
+          .preflight(BackupOptions(outputDirectory: h.backupRoot.path));
+      final lateMedia = h.media(trip, [h.step(trip)]);
+      expect(plan.media.map((m) => m.mediaId), isNot(contains(lateMedia)),
+          reason: '前提:preflight 冻结的清单里还没有它');
+
+      h.m6.backupFlow.create(plan.planId, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      final file = h.adb.rows(
+          'SELECT file_name FROM backup_record WHERE id = ?',
+          [plan.planId]).first['file_name'] as String;
+      final validation = h.m6.backupQuery.validate(file);
+      expect(validation.valid, isTrue);
+      expect(validation.complete, isTrue,
+          reason: '快照库引用的媒体都有文件,必须标记完整');
+      final archive = ZipDecoder().decodeBytes(File(file).readAsBytesSync());
+      expect(archive.files.map((f) => f.name),
+          contains('media/$lateMedia.jpg'),
+          reason: 'preflight 之后索引的媒体必须进备份,否则还原后引用悬空');
+    });
+
+    test('执行时按快照复核:已删除的媒体不再打包且不算缺失', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final doomed = h.media(trip, [h.step(trip)]);
+      final plan = h.m6.backupFlow
+          .preflight(BackupOptions(outputDirectory: h.backupRoot.path));
+      expect(plan.media.map((m) => m.mediaId), contains(doomed));
+
+      // preflight 与执行之间,该媒体被删除流程清理。
+      h.adb.db.execute('DELETE FROM step_media WHERE media_id = ?', [doomed]);
+      h.adb.db.execute('DELETE FROM managed_media WHERE media_id = ?', [doomed]);
+      h.adb.db.execute('DELETE FROM media_asset WHERE id = ?', [doomed]);
+
+      h.m6.backupFlow.create(plan.planId, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      final file = h.adb.rows(
+          'SELECT file_name FROM backup_record WHERE id = ?',
+          [plan.planId]).first['file_name'] as String;
+      final archive = ZipDecoder().decodeBytes(File(file).readAsBytesSync());
+      expect(archive.files.map((f) => f.name),
+          isNot(contains('media/$doomed.jpg')),
+          reason: '快照库不再引用的媒体不应产生无引用文件');
+      final validation = h.m6.backupQuery.validate(file);
+      expect(validation.complete, isTrue, reason: '快照自洽,应标记完整');
+      expect(validation.manifest!['missingMediaIds'], isEmpty);
+    });
+
+    test('执行时快照内媒体文件丢失:默认失败,允许不完整时如实列缺', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final mediaId = h.media(trip, [h.step(trip)]);
+      final plan = h.m6.backupFlow
+          .preflight(BackupOptions(outputDirectory: h.backupRoot.path));
+      File(
+              '${h.dataRoot.path}${Platform.pathSeparator}media${Platform.pathSeparator}$mediaId.jpg')
+          .deleteSync();
+
+      h.m6.backupFlow.create(plan.planId, h.ctx());
+      expect(() => h.m6.runOnePendingJob(), throwsA(isA<InvalidStateError>()));
+      expect(
+          h.adb.rows('SELECT state FROM backup_record WHERE id = ?',
+              [plan.planId]).first['state'],
+          'failed');
+
+      final retry = h.m6.backupFlow.preflight(BackupOptions(
+          outputDirectory: h.backupRoot.path, allowIncomplete: true));
+      expect(retry.missingMediaIds, [mediaId]);
+      h.m6.backupFlow.create(retry.planId, h.ctx());
+      expect(h.m6.runOnePendingJob(), isTrue);
+      final file = h.adb.rows(
+          'SELECT file_name FROM backup_record WHERE id = ?',
+          [retry.planId]).first['file_name'] as String;
+      final validation = h.m6.backupQuery.validate(file);
+      expect(validation.valid, isTrue);
+      expect(validation.complete, isFalse);
+      expect(validation.manifest!['missingMediaIds'], [mediaId]);
+      expect(
+          h.adb.rows('SELECT incomplete_report FROM backup_record WHERE id = ?',
+              [retry.planId]).first['incomplete_report'],
+          jsonEncode([mediaId]),
+          reason: '完整备份的 incomplete_report 为 NULL,不完整时才列缺项');
+    });
+
     test('缺图默认阻止；明确允许后生成不完整包并列出缺项', () {
       final h = Harness();
       addTearDown(h.dispose);

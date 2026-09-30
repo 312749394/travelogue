@@ -6,6 +6,7 @@ import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/media_thumbnail.dart';
+import '../widgets/journal/journal.dart';
 
 class TripListScreen extends StatelessWidget {
   const TripListScreen({super.key});
@@ -311,7 +312,7 @@ class _CreateTripBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Theme.of(context).colorScheme.surface,
+        color: AppColors.canvas,
         child: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(
@@ -320,10 +321,10 @@ class _CreateTripBar extends StatelessWidget {
             AppSpace.lg,
             AppSpace.md,
           ),
-          child: FilledButton.icon(
-            onPressed: onCreate,
+          child: JournalButton(
+            label: '新建旅行',
             icon: const Icon(Icons.add_rounded),
-            label: const Text('新建旅行'),
+            onPressed: onCreate,
           ),
         ),
       );
@@ -357,88 +358,85 @@ class _LiveTripCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: '打开旅行：${trip.title}',
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _TripCover(
-              coverMediaId: trip.coverMediaId,
-              height: responsivePhotoHeight(context, 230),
-              overlay: Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.md),
-                  child: StatusPill(status, tone: tone, icon: icon),
+      child: JournalCard(
+        onTap: onOpen,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 拍立得封面
+                PolaroidPhoto(
+                  seed: trip.id.hashCode,
+                  width: 110,
+                  showTape: true,
+                  image: _TripCoverImage(
+                    coverMediaId: trip.coverMediaId,
+                  ),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              trip.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            const SizedBox(height: AppSpace.xs),
-                            Text(
-                              _tripDates(trip),
-                              maxLines: 2,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
+                      Text(
+                        trip.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'JournalSerif',
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
                         ),
                       ),
-                      const SizedBox(width: AppSpace.xs),
-                      TextButton.icon(
-                        onPressed: onOpen,
-                        style: TextButton.styleFrom(
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primaryContainer,
-                          foregroundColor:
-                              Theme.of(context).colorScheme.onPrimaryContainer,
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.md),
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        _tripDates(trip),
+                        maxLines: 2,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
                         ),
-                        iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                        label: const Text('查看旅行'),
                       ),
+                      const SizedBox(height: AppSpace.sm),
+                      StatusPill(status, tone: tone, icon: icon),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
-        ),
+      ),
+    );
+  }
+}
+
+class _TripCoverImage extends StatelessWidget {
+  final String? coverMediaId;
+  const _TripCoverImage({required this.coverMediaId});
+
+  @override
+  Widget build(BuildContext context) {
+    final id = coverMediaId;
+    if (id == null) {
+      return const ScenicPhoto(
+        mood: ScenicMood.willow,
+        borderRadius: BorderRadius.zero,
+      );
+    }
+    return MediaThumbnail(
+      mediaId: id,
+      cacheWidth: 400,
+      placeholder: const ScenicPhoto(
+        mood: ScenicMood.willow,
+        borderRadius: BorderRadius.zero,
+      ),
+      errorPlaceholder: const ScenicPhoto(
+        mood: ScenicMood.willow,
+        borderRadius: BorderRadius.zero,
       ),
     );
   }
@@ -453,113 +451,55 @@ class _HistoryLiveCard extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         button: true,
         label: '打开旅行：${trip.title}',
-        child: Card(
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onOpen,
+        child: JournalCard(
+          onTap: onOpen,
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Row(
             children: [
-              SizedBox(
-                width: 110,
-                child: _TripCover(
-                  coverMediaId: trip.coverMediaId,
-                  height: 104,
+              PolaroidPhoto(
+                seed: trip.id.hashCode,
+                width: 84,
+                showTape: false,
+                image: _TripCoverImage(coverMediaId: trip.coverMediaId),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trip.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'JournalSerif',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      _tripDates(trip),
+                      maxLines: 2,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              trip.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: AppSpace.xxs),
-                            Text(
-                              _tripDates(trip),
-                              maxLines: 2,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded, size: 20),
-                    ],
-                  ),
-                ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppColors.muted,
               ),
             ],
-            ),
           ),
         ),
       );
-}
-
-class _TripCover extends StatelessWidget {
-  final String? coverMediaId;
-  final double height;
-  final Widget? overlay;
-
-  const _TripCover({
-    required this.coverMediaId,
-    required this.height,
-    this.overlay,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final id = coverMediaId;
-    // B02:无封面时显示风景占位；有封面时经 MediaThumbnail 降级重建，
-    // 缩略图缓存被清也不再直接回退到占位图。
-    if (id == null) {
-      return ScenicPhoto(
-        mood: ScenicMood.willow,
-        height: height,
-        borderRadius: BorderRadius.zero,
-        overlay: overlay,
-      );
-    }
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          MediaThumbnail(
-            mediaId: id,
-            cacheWidth: 600,
-            placeholder: ScenicPhoto(
-              mood: ScenicMood.willow,
-              height: height,
-              borderRadius: BorderRadius.zero,
-              overlay: overlay,
-            ),
-            errorPlaceholder: ScenicPhoto(
-              mood: ScenicMood.willow,
-              height: height,
-              borderRadius: BorderRadius.zero,
-              overlay: overlay,
-            ),
-          ),
-          if (overlay != null) overlay!,
-        ],
-      ),
-    );
-  }
 }
 
 class _ActiveTripCard extends StatelessWidget {

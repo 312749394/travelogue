@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const canvas = Color(0xFFF4F7F7);
-  static const surface = Color(0xFFFFFFFF);
-  static const ink = Color(0xFF203039);
-  static const muted = Color(0xFF5C6870);
-  static const border = Color(0xFFDDE5E6);
-  static const primary = Color(0xFF315A70);
-  static const primarySoft = Color(0xFFE8F0F3);
+  // 暖纸手账风（2026-09-30 定稿）
+  static const canvas = Color(0xFFFAF6EE); // 暖纸底
+  static const surface = Color(0xFFFFFDF8); // 纸片卡底
+  static const ink = Color(0xFF2E2A26); // 暖墨主文字
+  static const muted = Color(0xFF8A7A6B); // 暖灰次要文字
+  static const border = Color(0xFFE8DCC8); // 暖分隔线
+  static const primary = Color(0xFFB4552D); // 陶土红主色
+  static const primarySoft = Color(0xFFF5E6D8); // 陶土浅底
+  static const gold = Color(0xFFC99A2E); // 哑光金点缀
+  static const tape = Color(0xFFE4C98F); // 和纸胶带
   static const green = Color(0xFF2D6657);
   static const greenDark = Color(0xFF2D6657);
   static const greenSoft = Color(0xFFE5F2EA);
   static const amber = Color(0xFF8B5A26);
   static const amberSoft = Color(0xFFFFF1DC);
-  static const darkCanvas = Color(0xFF17242B);
-  static const darkSurface = Color(0xFF22333C);
+  static const darkCanvas = Color(0xFF2A2320); // 暖深底
+  static const darkSurface = Color(0xFF38302A);
+  static const darkInk = Color(0xFFF5EDE0); // 奶油文字
+  static const darkPrimary = Color(0xFFE8A33D); // 琥珀主色
 }
 
 abstract final class AppSpace {
@@ -42,14 +47,15 @@ abstract final class AppTheme {
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
       brightness: brightness,
-      primary: dark ? const Color(0xFFA9CEDF) : AppColors.primary,
-      onPrimary: dark ? const Color(0xFF17313F) : Colors.white,
-      primaryContainer: dark ? const Color(0xFF294758) : AppColors.primarySoft,
-      onPrimaryContainer: dark ? const Color(0xFFD7EDF5) : AppColors.primary,
+      primary: dark ? AppColors.darkPrimary : AppColors.primary,
+      onPrimary: dark ? const Color(0xFF2A1A10) : Colors.white,
+      primaryContainer: dark ? const Color(0xFF4A3520) : AppColors.primarySoft,
+      onPrimaryContainer:
+          dark ? const Color(0xFFF5EDE0) : AppColors.primary,
       surface: dark ? AppColors.darkSurface : AppColors.surface,
-      onSurface: dark ? const Color(0xFFF0F6F7) : AppColors.ink,
-      onSurfaceVariant: dark ? const Color(0xFFB4C5CC) : AppColors.muted,
-      outline: dark ? const Color(0xFF48606B) : AppColors.border,
+      onSurface: dark ? AppColors.darkInk : AppColors.ink,
+      onSurfaceVariant: dark ? const Color(0xFFC4B49E) : AppColors.muted,
+      outline: dark ? const Color(0xFF6B5D4C) : AppColors.border,
       error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFA02D26),
     );
     final base = ThemeData(
@@ -66,29 +72,32 @@ abstract final class AppTheme {
     return base.copyWith(
       textTheme: text.copyWith(
         displaySmall: text.displaySmall?.copyWith(
+          fontFamily: 'JournalSerif',
           fontWeight: FontWeight.w700,
           letterSpacing: -1,
         ),
         headlineMedium: text.headlineMedium?.copyWith(
+          fontFamily: 'JournalSerif',
           fontSize: 32,
           fontWeight: FontWeight.w600,
           letterSpacing: -.8,
         ),
-        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+        titleLarge: text.titleLarge?.copyWith(
+          fontFamily: 'JournalSerif',
+          fontWeight: FontWeight.w600,
+        ),
         titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         bodyLarge: text.bodyLarge?.copyWith(height: 1.45),
         bodyMedium: text.bodyMedium?.copyWith(height: 1.4),
       ),
       dividerColor: scheme.outline,
       cardTheme: CardThemeData(
-        elevation: dark ? 0 : 1,
-        shadowColor: const Color(0xFF426072).withValues(alpha: .12),
+        elevation: 0,
+        // 暖柔阴影代替硬边框
+        shadowColor: const Color(0xFF8A6B4A).withValues(alpha: .12),
         margin: EdgeInsets.zero,
         color: scheme.surface,
         shape: RoundedRectangleBorder(
-          side: BorderSide(
-            color: scheme.outline.withValues(alpha: dark ? .32 : .4),
-          ),
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),

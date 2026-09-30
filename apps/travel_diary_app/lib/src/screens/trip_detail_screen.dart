@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
 import '../widgets/media_thumbnail.dart';
 import '../widgets/online_route_map.dart';
+import '../widgets/journal/journal.dart';
 
 class TripDetailScreen extends StatelessWidget {
   const TripDetailScreen({super.key});
@@ -173,14 +174,14 @@ class _RuntimeTripDetail extends StatelessWidget {
                         if (index == 0 ||
                             timeline[index].step.localDate !=
                                 timeline[index - 1].step.localDate) ...[
-                          Text(
-                            _readableDate(timeline[index].step.localDate),
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontSize: 18),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                            child: StampDate(
+                              text: _readableDate(
+                                  timeline[index].step.localDate),
+                              diameter: 72,
+                            ),
                           ),
-                          const SizedBox(height: AppSpace.sm),
                         ],
                         _RuntimeTimelineItem(
                           item: timeline[index],
@@ -200,18 +201,18 @@ class _RuntimeTripDetail extends StatelessWidget {
       ),
       bottomNavigationBar: detail.trip.phase == 'finished'
           ? Material(
-              color: Theme.of(context).colorScheme.surface,
+              color: AppColors.canvas,
               elevation: 0,
               child: SafeArea(
                 top: false,
                 minimum: const EdgeInsets.all(AppSpace.md),
-                child: FilledButton.icon(
+                child: JournalButton(
+                  label: '添加足迹',
+                  icon: const Icon(Icons.add_rounded),
                   onPressed: () {
                     runtime.beginNewStep();
                     Navigator.pushNamed(context, AppRoutes.stepEditor);
                   },
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('添加足迹'),
                 ),
               ),
             )
@@ -292,18 +293,37 @@ class _EmptyTimeline extends StatelessWidget {
   const _EmptyTimeline({required this.onAdd});
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => JournalCard(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.xxl),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             children: [
-              const Icon(Icons.auto_stories_outlined, size: 44),
+              const Icon(
+                Icons.auto_stories_outlined,
+                size: 44,
+                color: AppColors.primary,
+              ),
               const SizedBox(height: AppSpace.sm),
-              Text('还没有足迹', style: Theme.of(context).textTheme.titleLarge),
+              const Text(
+                '还没有足迹',
+                style: TextStyle(
+                  fontFamily: 'JournalSerif',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
               const SizedBox(height: AppSpace.xs),
-              const Text('添加此刻的地点和故事。'),
+              const Text(
+                '添加此刻的地点和故事。',
+                style: TextStyle(color: AppColors.muted),
+              ),
               const SizedBox(height: AppSpace.md),
-              FilledButton(onPressed: onAdd, child: const Text('添加足迹')),
+              JournalButton(
+                label: '添加足迹',
+                onPressed: onAdd,
+                expanded: false,
+              ),
             ],
           ),
         ),
@@ -330,9 +350,10 @@ class _RuntimeTimelineItem extends StatelessWidget {
           width: 52,
           child: Text(
             time,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.muted,
+            ),
           ),
         ),
         Padding(
@@ -344,15 +365,15 @@ class _RuntimeTimelineItem extends StatelessWidget {
                 height: 11,
                 decoration: BoxDecoration(
                   color: step.status == 'confirmed'
-                      ? AppColors.green
-                      : AppColors.amber,
+                      ? AppColors.primary
+                      : AppColors.gold,
                   shape: BoxShape.circle,
                 ),
               ),
               Container(
                 width: 1,
                 height: 72,
-                color: Theme.of(context).colorScheme.outline,
+                color: AppColors.border,
               ),
             ],
           ),
@@ -362,67 +383,73 @@ class _RuntimeTimelineItem extends StatelessWidget {
           child: Semantics(
             button: true,
             label: '打开足迹：${step.title?.isNotEmpty == true ? step.title! : time}',
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onOpen,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (imageId != null)
-                    SizedBox(
-                      height: 128,
-                      child: MediaThumbnail(
-                        mediaId: imageId,
-                        cacheWidth: 600,
+            child: JournalCard(
+              onTap: onOpen,
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (imageId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                      child: PolaroidPhoto(
+                        seed: step.id.hashCode,
+                        width: 140,
+                        showTape: true,
+                        image: MediaThumbnail(
+                          mediaId: imageId,
+                          cacheWidth: 600,
+                        ),
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                step.title?.isNotEmpty == true
-                                    ? step.title!
-                                    : '未命名足迹',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            const Icon(Icons.arrow_outward_rounded, size: 19),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpace.xs),
-                        Text(
-                          step.body?.isNotEmpty == true
-                              ? step.body!
-                              : (step.placeNameSnapshot ?? step.localDate),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          step.title?.isNotEmpty == true
+                              ? step.title!
+                              : '未命名足迹',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                        ),
-                        if (item.mediaCount > 1) ...[
-                          const SizedBox(height: AppSpace.xs),
-                          Text(
-                            '${item.mediaCount} 张照片',
-                            style: Theme.of(context).textTheme.bodySmall,
+                          style: const TextStyle(
+                            fontFamily: 'JournalSerif',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
                           ),
-                        ],
-                      ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_outward_rounded,
+                        size: 19,
+                        color: AppColors.muted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(
+                    step.body?.isNotEmpty == true
+                        ? step.body!
+                        : (step.placeNameSnapshot ?? step.localDate),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.muted,
+                      height: 1.4,
                     ),
                   ),
+                  if (item.mediaCount > 1) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      '${item.mediaCount} 张照片',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
                 ],
-              ),
               ),
             ),
           ),

@@ -33,6 +33,10 @@ Future<void> main() async {
 
 Future<void> _initializeDiagnostics() async {
   final log = DiagnosticLog.instance;
+  // B04 修复:observer 注册必须先于诊断开关判断。release 下日志关闭,
+  // 但 ForegroundSignal.notifyResumed() 是后台挂起重试回前台恢复的唯一
+  // 触发点,不能随诊断一起失效;record/flush 在 enabled=false 时为空操作。
+  WidgetsBinding.instance.addObserver(AppDiagnosticLifecycleObserver(log));
   if (!log.enabled) return;
   try {
     final root = Platform.isAndroid
@@ -63,13 +67,17 @@ Future<void> _initializeDiagnostics() async {
     log.record(DiagnosticEvent.unhandledError, error: error, stack: stack);
     return previousPlatformHandler?.call(error, stack) ?? false;
   };
-  WidgetsBinding.instance.addObserver(_DiagnosticLifecycleObserver());
 }
 
-class _DiagnosticLifecycleObserver extends WidgetsBindingObserver {
+@visibleForTesting
+class AppDiagnosticLifecycleObserver extends WidgetsBindingObserver {
+  AppDiagnosticLifecycleObserver(this._log);
+
+  final DiagnosticLog _log;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    DiagnosticLog.instance.record(
+    _log.record(
       DiagnosticEvent.appLifecycle,
       reason: switch (state) {
         AppLifecycleState.resumed => DiagnosticReason.resumed,
@@ -79,7 +87,7 @@ class _DiagnosticLifecycleObserver extends WidgetsBindingObserver {
         AppLifecycleState.hidden => DiagnosticReason.hidden,
       },
     );
-    unawaited(DiagnosticLog.instance.flush());
+    unawaited(_log.flush());
     // B04 修复:回到前台时通知 collector,立即恢复被后台挂起的定位重试,
     // 而不是等看门狗(后台可能被冻结,恢复后首次 tick 也可能晚几十分钟)。
     if (state == AppLifecycleState.resumed) {

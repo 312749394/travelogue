@@ -21,6 +21,61 @@ Position fix(int minute, {double longitude = 0}) => Position(
     );
 
 void main() {
+  test('会话提交后主动首点可入库，随后相同流回调不重复存储', () async {
+    final source = StreamController<Position>();
+    final collector = FlutterNativeCollector(
+      positionStream: (_) => source.stream,
+      currentPosition: (_) async => fix(0),
+    );
+    var committed = false;
+    final delivered = <Position>[];
+    collector.onPosition = (_, position) async {
+      if (!committed) throw StateError('unknown_session');
+      delivered.add(position);
+    };
+    try {
+      final result = await collector.start('first-fix-op',
+          const CollectorConfig(intervalMs: 300000, distanceFilterM: 30));
+      final token = (result as CollectorStarted).nativeSessionToken;
+      source.add(fix(0));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(delivered, isEmpty);
+
+      committed = true;
+      await collector.primeFirstFix(token);
+      expect(delivered, hasLength(1));
+      source.add(fix(0));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(delivered, hasLength(1));
+    } finally {
+      await collector.dispose();
+      await source.close();
+    }
+  });
+
+  test('主动首点超时提示临时错误，定位流后来仍能入库', () async {
+    final source = StreamController<Position>();
+    final collector = FlutterNativeCollector(
+      positionStream: (_) => source.stream,
+      currentPosition: (_) async => throw TimeoutException('first fix'),
+    );
+    final delivered = <Position>[];
+    var warnings = 0;
+    collector.onPosition = (_, position) async => delivered.add(position);
+    collector.onTemporaryError = (_) => warnings++;
+    try {
+      final result = await collector.start('timeout-op', const CollectorConfig());
+      await collector.primeFirstFix((result as CollectorStarted).nativeSessionToken);
+      expect(warnings, 1);
+      source.add(fix(0));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(delivered, hasLength(1));
+    } finally {
+      await collector.dispose();
+      await source.close();
+    }
+  });
+
   test('入库抛错且错误观察者自身抛错时,投递链自愈,后续定位点照常投递', () async {
     final source = StreamController<Position>();
     final collector = FlutterNativeCollector(

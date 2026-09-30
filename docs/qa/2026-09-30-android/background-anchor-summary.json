@@ -1,0 +1,67 @@
+{
+  "integrity": "ok",
+  "counts": {
+    "_schema_migrations": 6,
+    "job": 17,
+    "cmd_dedupe": 6,
+    "trip": 1,
+    "recording_session": 1,
+    "raw_track_point": 3,
+    "recording_gap": 1,
+    "import_source": 0,
+    "track_ingest_watermark": 1,
+    "analysis_run": 3,
+    "current_analysis": 1,
+    "stay": 1,
+    "segment": 0,
+    "track_issue": 0,
+    "track_correction": 0,
+    "pending_range": 0,
+    "media_asset": 1,
+    "managed_media": 1,
+    "match_candidate": 1,
+    "match_decision": 1,
+    "m3_cmd_dedupe": 1,
+    "step_suggestion": 0,
+    "suggestion_decision": 0,
+    "step": 2,
+    "step_source_link": 0,
+    "step_media": 0,
+    "tag": 0,
+    "step_tag": 0,
+    "m4_cmd_dedupe": 7,
+    "place": 0,
+    "place_query_cache": 0,
+    "recap_definition": 1,
+    "export_record": 2,
+    "m5_cmd_dedupe": 1,
+    "settings": 1,
+    "privacy_zone": 0,
+    "backup_record": 1,
+    "restore_record": 0,
+    "m6_cmd_dedupe": 1
+  },
+  "trips": [
+    {
+      "title": "QA-20260930-FirstFix",
+      "phase": "active",
+      "revision": 2,
+      "points": 3
+    }
+  ],
+  "sessions": [
+    {
+      "state": "recording",
+      "desired_state": "recording",
+      "mode": "sparse",
+      "last_persisted_seq": null,
+      "blocked_reason": "permission:denied"
+    }
+  ],
+  "gaps": [
+    {
+      "reason": "user_pause",
+      "still_open": 0
+    }
+  ]
+}

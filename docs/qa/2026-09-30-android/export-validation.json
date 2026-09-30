@@ -1,0 +1,31 @@
+{
+  "backup": {
+    "bytes": 19374,
+    "crcErrors": null,
+    "files": [
+      "manifest.json",
+      "checksums.json",
+      "database.sqlite",
+      "artificial-test-photo.png (original filename omitted)"
+    ],
+    "databaseIntegrity": "ok",
+    "counts": {
+      "trip": 1,
+      "raw_track_point": 2,
+      "step": 2,
+      "step_media": 1,
+      "managed_media": 1
+    }
+  },
+  "gpx": {
+    "bytes": 314,
+    "validXml": true,
+    "trackPoints": 2,
+    "containsTestTitle": true
+  },
+  "svg": {
+    "bytes": 519,
+    "validXml": true,
+    "containsTestTitle": true
+  }
+}

@@ -37,7 +37,7 @@ jobs:
         run: flutter pub get
 
       - name: Build debug APK (arm64, for real devices)
-        run: flutter build apk --debug --target-platform android-arm64
+        run: flutter build apk --debug --target-platform android-arm64 --dart-define=APP_BUILD_REVISION=${{ github.sha }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -45,3 +45,4 @@ jobs:
           name: travel-diary-debug-apk
           path: apps/travel_diary_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+

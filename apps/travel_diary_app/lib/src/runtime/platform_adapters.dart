@@ -9,18 +9,23 @@ import 'package:td_m1_recording/td_m1_recording.dart';
 import 'package:td_m3_media/td_m3_media.dart';
 
 import 'location_sampling.dart';
+import 'diagnostic_log.dart';
 
 class FlutterLocationAdapter implements LocationAdapter {
   @override
   Future<LocationPermissionStatus> permissionStatus() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
+      DiagnosticLog.instance.record(
+        DiagnosticEvent.permissionChecked,
+        reason: DiagnosticReason.locationServiceDisabled,
+      );
       return LocationPermissionStatus.restricted;
     }
     var value = await Geolocator.checkPermission();
     if (value == LocationPermission.denied) {
       value = await Geolocator.requestPermission();
     }
-    return switch (value) {
+    final result = switch (value) {
       LocationPermission.always ||
       LocationPermission.whileInUse =>
         LocationPermissionStatus.granted,
@@ -29,11 +34,22 @@ class FlutterLocationAdapter implements LocationAdapter {
       LocationPermission.unableToDetermine =>
         LocationPermissionStatus.restricted,
     };
+    DiagnosticLog.instance.record(
+      DiagnosticEvent.permissionChecked,
+      reason: switch (result) {
+        LocationPermissionStatus.granted => DiagnosticReason.permissionGranted,
+        LocationPermissionStatus.denied => DiagnosticReason.permissionDenied,
+        _ => DiagnosticReason.permissionRestricted,
+      },
+    );
+    return result;
   }
 }
 
 typedef PositionSink = Future<void> Function(String token, Position position);
 typedef PositionStreamFactory = Stream<Position> Function(
+    LocationSettings settings);
+typedef CurrentPositionFactory = Future<Position> Function(
     LocationSettings settings);
 
 /// 看门狗超时错误:录制中,但定位流长时间无回调也无错误,疑似原生侧静默死亡。
@@ -55,7 +71,9 @@ class FlutterNativeCollector implements NativeCollector {
   static const _watchdogSilenceLimit = Duration(minutes: 10);
 
   final PositionStreamFactory _positionStream;
+  final CurrentPositionFactory _currentPosition;
   final Duration Function(int attempt) _retryDelay;
+  final DiagnosticLog _log;
   final Map<String, CollectorNativeStatus> _statuses = {};
   StreamSubscription<Position>? _subscription;
   Timer? _retryTimer;
@@ -73,14 +91,20 @@ class FlutterNativeCollector implements NativeCollector {
   CollectorConfig? _activeConfig;
   int _generation = 0;
   int _retryAttempt = 0;
+  int _callbackCount = 0;
 
   FlutterNativeCollector({
     PositionStreamFactory? positionStream,
+    CurrentPositionFactory? currentPosition,
     Duration Function(int attempt)? retryDelay,
+    DiagnosticLog? diagnosticLog,
   })  : _positionStream = positionStream ??
-            ((settings) => Geolocator.getPositionStream(
-                  locationSettings: settings,
-                )),
+            ((settings) =>
+                Geolocator.getPositionStream(locationSettings: settings)),
+        _currentPosition = currentPosition ??
+            ((settings) =>
+                Geolocator.getCurrentPosition(locationSettings: settings)),
+        _log = diagnosticLog ?? DiagnosticLog.instance,
         _retryDelay = retryDelay ??
             ((attempt) => Duration(
                   seconds: _retrySeconds[attempt <= 1
@@ -95,6 +119,10 @@ class FlutterNativeCollector implements NativeCollector {
     String operationId,
     CollectorConfig config,
   ) async {
+    _log.record(
+      DiagnosticEvent.collectorStart,
+      intervalMs: config.intervalMs ?? 300000,
+    );
     final existing = _statuses[operationId];
     if (existing != null && existing.nativeSessionToken != null) {
       return CollectorStarted(existing.nativeSessionToken!);
@@ -111,6 +139,7 @@ class FlutterNativeCollector implements NativeCollector {
       _activeToken = token;
       _activeConfig = config;
       _retryAttempt = 0;
+      _callbackCount = 0;
       _sampler = SparseLocationSampler(
         minimumInterval: Duration(milliseconds: config.intervalMs ?? 300000),
         mergeRadiusM: config.distanceFilterM ?? 30,
@@ -123,8 +152,11 @@ class FlutterNativeCollector implements NativeCollector {
         running: true,
         paused: false,
       );
+      _log.record(DiagnosticEvent.collectorStarted);
       return CollectorStarted(token);
-    } catch (error) {
+    } catch (error, stack) {
+      _log.record(DiagnosticEvent.collectorStartFailed,
+          error: error, stack: stack);
       _activeOperationId = null;
       _activeToken = null;
       _activeConfig = null;
@@ -134,6 +166,7 @@ class FlutterNativeCollector implements NativeCollector {
 
   @override
   Future<CollectorOpOutcome> pause(String nativeSessionToken) async {
+    _log.record(DiagnosticEvent.collectorPause);
     if (_activeToken != nativeSessionToken || _activeConfig == null) {
       return const CollectorOpFailed('session_not_found');
     }
@@ -151,6 +184,7 @@ class FlutterNativeCollector implements NativeCollector {
 
   @override
   Future<CollectorOpOutcome> resume(String nativeSessionToken) async {
+    _log.record(DiagnosticEvent.collectorResume);
     if (_activeToken != nativeSessionToken || _activeConfig == null) {
       return const CollectorOpFailed('session_not_found');
     }
@@ -171,6 +205,7 @@ class FlutterNativeCollector implements NativeCollector {
     String nativeSessionToken,
     String operationId,
   ) async {
+    _log.record(DiagnosticEvent.collectorStop);
     if (_activeToken == nativeSessionToken) {
       _retryTimer?.cancel();
       _retryTimer = null;
@@ -190,6 +225,42 @@ class FlutterNativeCollector implements NativeCollector {
 
   @override
   CollectorNativeStatus? statusOf(String operationId) => _statuses[operationId];
+
+  /// M1 写入会话 token 后再取首点，避免流的首次回调早于会话提交。
+  /// 单次请求失败不停止持续定位流，后者仍可补上首点。
+  Future<void> primeFirstFix(String token) async {
+    if (_activeToken != token) return;
+    _log.record(DiagnosticEvent.firstFixRequested);
+    final generation = _generation;
+    try {
+      final position = await _currentPosition(
+        const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 30),
+        ),
+      );
+      if (_activeToken != token || generation != _generation) {
+        _log.record(
+          DiagnosticEvent.stalePositionIgnored,
+          reason: DiagnosticReason.staleGeneration,
+        );
+        return;
+      }
+      _log.record(DiagnosticEvent.firstFixReceived);
+      _lastPositionAt = DateTime.now();
+      _watchdogFired = false;
+      _pendingDelivery = _pendingDelivery.then(
+        (_) => _deliver(token, generation, position),
+        onError: (_) {},
+      );
+      await _pendingDelivery;
+    } catch (error, stack) {
+      _log.record(DiagnosticEvent.firstFixFailed, error: error, stack: stack);
+      if (_activeToken == token && generation == _generation) {
+        _safeNotify(() => onTemporaryError?.call(error));
+      }
+    }
+  }
 
   LocationSettings _settings(CollectorConfig config) {
     final interval = Duration(milliseconds: config.intervalMs ?? 300000);
@@ -216,9 +287,20 @@ class FlutterNativeCollector implements NativeCollector {
 
   void _subscribe(LocationSettings settings, String token) {
     final generation = ++_generation;
+    _log.record(DiagnosticEvent.streamSubscribed, attempt: _retryAttempt);
     _subscription = _positionStream(settings).listen(
       (position) {
-        if (_activeToken != token || generation != _generation) return;
+        if (_activeToken != token || generation != _generation) {
+          _log.record(
+            DiagnosticEvent.stalePositionIgnored,
+            reason: DiagnosticReason.staleGeneration,
+          );
+          return;
+        }
+        _log.record(
+          DiagnosticEvent.positionReceived,
+          callbackCount: ++_callbackCount,
+        );
         _lastPositionAt = DateTime.now();
         _watchdogFired = false;
         // 投递链自愈:单次投递失败不得污染整条链,否则后续所有定位点会被静默丢弃。
@@ -231,11 +313,9 @@ class FlutterNativeCollector implements NativeCollector {
         unawaited(_handleStreamFailure(token, generation, error));
       },
       onDone: () {
-        unawaited(_handleStreamFailure(
-          token,
-          generation,
-          StateError('定位流意外结束'),
-        ));
+        unawaited(
+          _handleStreamFailure(token, generation, StateError('定位流意外结束')),
+        );
       },
     );
   }
@@ -253,9 +333,14 @@ class FlutterNativeCollector implements NativeCollector {
       final last = _lastPositionAt;
       if (last == null) return;
       if (DateTime.now().difference(last) >= _watchdogSilenceLimit) {
+        _log.record(
+          DiagnosticEvent.watchdogTimeout,
+          callbackCount: _callbackCount,
+        );
         _watchdogFired = true;
         unawaited(
-            _handleStreamFailure(token, _generation, WatchdogTimeoutError()));
+          _handleStreamFailure(token, _generation, WatchdogTimeoutError()),
+        );
       }
     });
   }
@@ -273,12 +358,25 @@ class FlutterNativeCollector implements NativeCollector {
     Object error,
   ) async {
     if (_activeToken != token || generation != _generation) return;
+    _log.record(
+      DiagnosticEvent.streamFailed,
+      error: error,
+      reason: error is LocationServiceDisabledException
+          ? DiagnosticReason.locationServiceDisabled
+          : (error is PermissionDeniedException ||
+                  error is InvalidPermissionException ||
+                  error is PermissionDefinitionsNotFoundException)
+              ? DiagnosticReason.permissionDenied
+              : DiagnosticReason.other,
+    );
     final retryGeneration = ++_generation;
     final old = _subscription;
     _subscription = null;
     try {
       await old?.cancel();
-    } catch (_) {
+    } catch (cancelError, stack) {
+      _log.record(DiagnosticEvent.streamCancelFailed,
+          error: cancelError, stack: stack);
       // The generation guard already invalidated the old subscription.
       // A failed cancellation must not block the replacement stream.
     }
@@ -297,9 +395,16 @@ class FlutterNativeCollector implements NativeCollector {
     }
     _safeNotify(() => onTemporaryError?.call(error));
     _retryAttempt++;
-    _retryTimer = Timer(_retryDelay(_retryAttempt), () {
+    final retryDelay = _retryDelay(_retryAttempt);
+    _log.record(
+      DiagnosticEvent.retryScheduled,
+      attempt: _retryAttempt,
+      delayMs: retryDelay.inMilliseconds,
+    );
+    _retryTimer = Timer(retryDelay, () {
       _retryTimer = null;
       if (_activeToken != token || _activeConfig == null) return;
+      _log.record(DiagnosticEvent.retryStarted, attempt: _retryAttempt);
       try {
         _subscribe(_settings(_activeConfig!), token);
         // 重订阅后看门狗重新计时,给新订阅一个完整的静默窗口。
@@ -311,26 +416,42 @@ class FlutterNativeCollector implements NativeCollector {
     });
   }
 
-  Future<void> _deliver(
-    String token,
-    int generation,
-    Position position,
-  ) async {
+  Future<void> _deliver(String token, int generation, Position position) async {
     try {
       if (_activeToken != token || generation != _generation) return;
       if (_retryAttempt > 0) {
+        _log.record(DiagnosticEvent.streamRecovered, attempt: _retryAttempt);
         _retryAttempt = 0;
         _safeNotify(() => onRecovered?.call());
       }
-      if (!_sampler.shouldStore(
+      final decision = _sampler.decide(
         position.timestamp,
         position.latitude,
         position.longitude,
-      )) {
+      );
+      if (decision != LocationSampleDecision.store) {
+        _log.record(
+          DiagnosticEvent.sampleSkipped,
+          reason: switch (decision) {
+            LocationSampleDecision.invalidCoordinates =>
+              DiagnosticReason.invalidCoordinates,
+            LocationSampleDecision.minimumInterval =>
+              DiagnosticReason.minimumInterval,
+            LocationSampleDecision.nearbyMerge => DiagnosticReason.nearbyMerge,
+            LocationSampleDecision.store => DiagnosticReason.other,
+          },
+        );
         return;
       }
+      _log.record(DiagnosticEvent.sampleSelected);
       final sink = onPosition;
-      if (sink == null) return;
+      if (sink == null) {
+        _log.record(
+          DiagnosticEvent.sampleSkipped,
+          reason: DiagnosticReason.noSink,
+        );
+        return;
+      }
       try {
         await sink(token, position);
         _sampler.markStored(
@@ -338,10 +459,13 @@ class FlutterNativeCollector implements NativeCollector {
           position.latitude,
           position.longitude,
         );
-      } catch (error) {
+        _log.record(DiagnosticEvent.deliverySucceeded);
+      } catch (error, stack) {
+        _log.record(DiagnosticEvent.deliveryFailed, error: error, stack: stack);
         _safeNotify(() => onError?.call(error));
       }
-    } catch (_) {
+    } catch (error, stack) {
+      _log.record(DiagnosticEvent.deliveryFailed, error: error, stack: stack);
       // _deliver 绝不向外抛异常,见 _safeNotify 说明。
     }
   }
@@ -351,7 +475,9 @@ class FlutterNativeCollector implements NativeCollector {
   void _safeNotify(void Function() notify) {
     try {
       notify();
-    } catch (_) {}
+    } catch (error, stack) {
+      _log.record(DiagnosticEvent.observerFailed, error: error, stack: stack);
+    }
   }
 
   void _updateStatus({required bool running, required bool paused}) {
@@ -366,6 +492,7 @@ class FlutterNativeCollector implements NativeCollector {
   }
 
   Future<void> dispose() async {
+    _log.record(DiagnosticEvent.collectorDisposed);
     _retryTimer?.cancel();
     _retryTimer = null;
     _stopWatchdog();
@@ -585,3 +712,4 @@ class FlutterPhotoSource implements PhotoSourceAdapter, PhotoThumbnailSource {
     throw const NetworkUnavailable('未启用云端原图下载');
   }
 }
+

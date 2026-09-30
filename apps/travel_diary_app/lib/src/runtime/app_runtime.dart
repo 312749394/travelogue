@@ -13,6 +13,7 @@ import 'package:td_m5_map/td_m5_map.dart';
 import 'package:td_m6_data/td_m6_data.dart';
 
 import 'platform_adapters.dart';
+import 'diagnostic_log.dart';
 
 class AppRuntime extends ChangeNotifier {
   final AppDatabase database;
@@ -30,6 +31,7 @@ class AppRuntime extends ChangeNotifier {
   String? selectedTripId;
   String? selectedStepId;
   String? lastError;
+  String? locationWarning;
   bool busy = false;
   bool _jobsScheduled = false;
   Timer? _jobWakeTimer;
@@ -68,6 +70,7 @@ class AppRuntime extends ChangeNotifier {
   });
 
   static Future<AppRuntime> bootstrap({String? dataRootPath}) async {
+    DiagnosticLog.instance.record(DiagnosticEvent.bootstrapStarted);
     final support =
         dataRootPath == null ? await getApplicationSupportDirectory() : null;
     final dataRoot = Directory(
@@ -126,7 +129,11 @@ class AppRuntime extends ChangeNotifier {
     database.migrate();
     // This app owns the only Dart job executor; a restarted process may
     // reclaim every job left running by its predecessor.
-    m1.jobs.recoverStaleRunning(maxAge: null);
+    final recoveredJobs = m1.jobs.recoverStaleRunning(maxAge: null);
+    DiagnosticLog.instance.record(
+      DiagnosticEvent.jobsRecovered,
+      count: recoveredJobs.length,
+    );
 
     final runtime = AppRuntime._(
       database: database,
@@ -143,6 +150,7 @@ class AppRuntime extends ChangeNotifier {
     collector.onPosition = runtime._ingestPosition;
     collector.onError = (error) {
       runtime.lastError = runtime._message(error);
+      runtime.locationWarning = runtime.lastError;
       runtime.refresh();
       // A stream failure can arrive just before M1 commits its start result.
       // Reconcile on the next event-loop turn so the UI never stays "recording"
@@ -162,6 +170,7 @@ class AppRuntime extends ChangeNotifier {
       runtime.lastError = error is WatchdogTimeoutError
           ? watchdogMessage
           : temporaryLocationMessage;
+      runtime.locationWarning = runtime.lastError;
       runtime.refresh();
     };
     collector.onRecovered = () {
@@ -175,6 +184,7 @@ class AppRuntime extends ChangeNotifier {
     await m1.recovery.recoverIntegrity(applyRepair: true);
     runtime.refresh();
     runtime._scheduleJobs();
+    DiagnosticLog.instance.record(DiagnosticEvent.bootstrapCompleted);
     return runtime;
   }
 
@@ -198,7 +208,12 @@ class AppRuntime extends ChangeNotifier {
             event.tripId != null) {
           m3Module.matching.schedule(event.tripId!);
         }
-      } catch (error) {
+      } catch (error, stack) {
+        DiagnosticLog.instance.record(
+          DiagnosticEvent.eventHandlerFailed,
+          error: error,
+          stack: stack,
+        );
         lastError = _message(error);
       }
       _safeRefresh();
@@ -207,35 +222,84 @@ class AppRuntime extends ChangeNotifier {
   }
 
   Future<void> _ingestPosition(String token, Position position) async {
-    final sequence = _positionSequence++;
-    final ack = await m1.trackIngest.appendBatch(
-      token,
-      [
-        TrackObservation(
-          capturedAtUtc: position.timestamp.millisecondsSinceEpoch,
-          lat: position.latitude,
-          lng: position.longitude,
-          accuracy: position.accuracy,
-          speed: position.speed < 0 ? null : position.speed,
-          altitude: position.altitude,
-          provider: 'geolocator',
-          sourceKey: '${position.timestamp.microsecondsSinceEpoch}-$sequence',
-        ),
-      ],
-      'geo-${position.timestamp.microsecondsSinceEpoch}-$sequence',
-    );
-    // 入库确认不可丢弃:batchError 表示整批未落盘(unknown_session/session_closed)。
-    // 必须抛为可见错误,绝不能让上游误以为已存储(否则采样器会 markStored,
-    // 定位点被静默丢弃——2026-09-28 零定位点故障的疑似诱因之一)。
-    if (ack.batchError != null) {
-      throw StateError('定位入库失败(${ack.batchError}):该定位点未保存');
-    }
-    if (ack.accepted == 0 && ack.rejected.isNotEmpty) {
-      throw StateError(
-        '定位点被拒收(${ack.rejected.map((r) => r.reason).join(',')}):未保存',
+    DiagnosticLog.instance.record(DiagnosticEvent.ingestStarted);
+    try {
+      final sequence = _positionSequence++;
+      final ack = await m1.trackIngest.appendBatch(
+          token,
+          [
+            TrackObservation(
+              capturedAtUtc: position.timestamp.millisecondsSinceEpoch,
+              lat: position.latitude,
+              lng: position.longitude,
+              accuracy: position.accuracy,
+              speed: position.speed < 0 ? null : position.speed,
+              altitude: position.altitude,
+              provider: 'geolocator',
+              sourceKey:
+                  '${position.timestamp.microsecondsSinceEpoch}-$sequence',
+            ),
+          ],
+          'geo-${position.timestamp.microsecondsSinceEpoch}-$sequence');
+      DiagnosticLog.instance.record(
+        DiagnosticEvent.ingestAcknowledged,
+        accepted: ack.accepted,
+        rejected: ack.rejected.length,
+        duplicates: ack.duplicates,
+        reason: switch (ack.batchError) {
+          'unknown_session' => DiagnosticReason.unknownSession,
+          'session_closed' => DiagnosticReason.sessionClosed,
+          null => null,
+          _ => DiagnosticReason.other,
+        },
       );
+      for (final rejection in ack.rejected) {
+        DiagnosticLog.instance.record(
+          DiagnosticEvent.ingestRejected,
+          reason: switch (rejection.reason) {
+            'invalid_lat' => DiagnosticReason.invalidLat,
+            'invalid_lng' => DiagnosticReason.invalidLng,
+            'invalid_accuracy' => DiagnosticReason.invalidAccuracy,
+            'invalid_speed' => DiagnosticReason.invalidSpeed,
+            'invalid_captured_at' => DiagnosticReason.invalidTime,
+            'duplicate_in_batch' => DiagnosticReason.duplicateInBatch,
+            _ => DiagnosticReason.invalidPoint,
+          },
+        );
+      }
+      // 入库确认不可丢弃:batchError 表示整批未落盘(unknown_session/session_closed)。
+      // 必须抛为可见错误,绝不能让上游误以为已存储(否则采样器会 markStored,
+      // 定位点被静默丢弃——2026-09-28 零定位点故障的疑似诱因之一)。
+      if (ack.batchError != null) {
+        throw StateError('定位入库失败(${ack.batchError}):该定位点未保存');
+      }
+      if (ack.accepted == 0 && ack.rejected.isNotEmpty) {
+        throw StateError(
+          '定位点被拒收(${ack.rejected.map((r) => r.reason).join(',')}):未保存',
+        );
+      }
+      locationWarning = null;
+      refresh();
+    } catch (error, stack) {
+      DiagnosticLog.instance
+          .record(DiagnosticEvent.ingestFailed, error: error, stack: stack);
+      rethrow;
     }
   }
+
+  bool hasFirstFixForSession(String sessionId) =>
+      (database.rows(
+        'SELECT COUNT(*) AS c FROM raw_track_point WHERE session_id = ? AND lat IS NOT NULL',
+        [sessionId],
+      ).first['c'] as int) > 0;
+
+  bool hasFirstFixForTrip(String tripId) =>
+      (database.rows(
+        "SELECT COUNT(*) AS c FROM raw_track_point p "
+        "JOIN recording_session s ON s.id = p.session_id "
+        "WHERE s.trip_id = ? AND s.state = 'recording' AND p.lat IS NOT NULL",
+        [tripId],
+      ).first['c'] as int) > 0;
 
   CommandContext _context(String operation, {int? expectedRevision}) =>
       CommandContext(
@@ -470,6 +534,12 @@ class AppRuntime extends ChangeNotifier {
             result.value.blockedReason ?? '无法开始位置记录',
           );
         }
+        locationWarning = null;
+        final sessionId = result.value.sessionId;
+        if (sessionId != null) {
+          final token = m1.recordingQuery.byId(sessionId)?.nativeSessionToken;
+          if (token != null) unawaited(collector.primeFirstFix(token));
+        }
       });
 
   Future<void> toggleRecording() => _perform(() async {
@@ -479,11 +549,17 @@ class AppRuntime extends ChangeNotifier {
         if (session == null || session.state == 'blocked') {
           await startRecordingFor(detail.trip.id);
         } else if (session.state == 'paused') {
-          await m1.flow.resume(
+          final result = await m1.flow.resume(
             session.id,
             _context('resume-recording',
                 expectedRevision: detail.trip.revision),
           );
+          if (!result.value.ok) {
+            throw InvalidStateError(result.value.blockedReason ?? '无法继续位置记录');
+          }
+          locationWarning = null;
+          final token = m1.recordingQuery.byId(session.id)?.nativeSessionToken;
+          if (token != null) unawaited(collector.primeFirstFix(token));
         } else {
           await m1.flow.pause(
             session.id,
@@ -742,12 +818,20 @@ class AppRuntime extends ChangeNotifier {
       });
 
   Future<T> _perform<T>(Future<T> Function() operation) async {
+    DiagnosticLog.instance.record(DiagnosticEvent.operationStarted);
     busy = true;
     lastError = null;
     if (!_disposed) notifyListeners();
     try {
-      return await operation();
-    } catch (error) {
+      final result = await operation();
+      DiagnosticLog.instance.record(DiagnosticEvent.operationCompleted);
+      return result;
+    } catch (error, stack) {
+      DiagnosticLog.instance.record(
+        DiagnosticEvent.operationFailed,
+        error: error,
+        stack: stack,
+      );
       lastError = _message(error);
       rethrow;
     } finally {
@@ -784,8 +868,9 @@ class AppRuntime extends ChangeNotifier {
       if (!didWork) didWork = m4Module.runOnePendingJob();
       if (!didWork) didWork = m5.runOnePendingJob();
       if (!didWork) didWork = m6.runOnePendingJob();
-    } catch (error) {
+    } catch (error, stack) {
       failed = true;
+      DiagnosticLog.instance.record(DiagnosticEvent.jobFailed, error: error, stack: stack);
       lastError = _message(error);
       if (capturedRunning) {
         try {
@@ -795,7 +880,12 @@ class AppRuntime extends ChangeNotifier {
             m1.jobs.fail(id, error.toString());
             didWork = true;
           }
-        } catch (recoveryError) {
+        } catch (recoveryError, stack) {
+          DiagnosticLog.instance.record(
+            DiagnosticEvent.jobRecoveryFailed,
+            error: recoveryError,
+            stack: stack,
+          );
           lastError = _message(recoveryError);
         }
       }
@@ -833,7 +923,12 @@ class AppRuntime extends ChangeNotifier {
           : minimumDelay.inMilliseconds;
       _jobWakeTimer?.cancel();
       _jobWakeTimer = Timer(Duration(milliseconds: delayMs), _scheduleJobs);
-    } catch (error) {
+    } catch (error, stack) {
+      DiagnosticLog.instance.record(
+        DiagnosticEvent.jobWakeFailed,
+        error: error,
+        stack: stack,
+      );
       lastError = _message(error);
     }
   }
@@ -843,7 +938,12 @@ class AppRuntime extends ChangeNotifier {
   void _safeRefresh() {
     try {
       refresh();
-    } catch (error) {
+    } catch (error, stack) {
+      DiagnosticLog.instance.record(
+        DiagnosticEvent.refreshFailed,
+        error: error,
+        stack: stack,
+      );
       lastError = _message(error);
     }
   }

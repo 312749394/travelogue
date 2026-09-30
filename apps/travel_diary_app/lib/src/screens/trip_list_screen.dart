@@ -179,6 +179,7 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
 
   @override
   Widget build(BuildContext context) {
+    final runtime = AppScope.of(context);
     final active =
         widget.trips.where((trip) => trip.phase != 'finished').toList();
     final history =
@@ -223,6 +224,9 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                         for (final trip in active) ...[
                           _LiveTripCard(
                             trip: trip,
+                            hasFirstFix: trip.recordingState == 'recording' &&
+                                runtime.hasFirstFixForTrip(trip.id),
+                            locationWarning: runtime.locationWarning,
                             onOpen: () => widget.onOpen(trip.id),
                           ),
                           const SizedBox(height: AppSpace.md),
@@ -328,13 +332,24 @@ class _CreateTripBar extends StatelessWidget {
 
 class _LiveTripCard extends StatelessWidget {
   final TripSummary trip;
+  final bool hasFirstFix;
+  final String? locationWarning;
   final VoidCallback onOpen;
-  const _LiveTripCard({required this.trip, required this.onOpen});
+  const _LiveTripCard({
+    required this.trip,
+    required this.hasFirstFix,
+    required this.locationWarning,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
     final state = trip.recordingState;
     final (status, tone, icon) = switch (state) {
+      'recording' when locationWarning != null =>
+        (locationWarning!, StatusTone.error, Icons.error_outline),
+      'recording' when !hasFirstFix =>
+        ('等待首个定位点', StatusTone.pending, Icons.location_searching),
       'recording' => ('正在记录位置', StatusTone.success, Icons.circle),
       'paused' => ('记录已暂停', StatusTone.pending, Icons.pause_circle_outline),
       'blocked' => ('定位已中断，请重试', StatusTone.error, Icons.error_outline),

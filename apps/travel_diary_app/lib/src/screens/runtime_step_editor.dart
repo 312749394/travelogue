@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:td_m3_media/td_m3_media.dart' show MediaSummary;
+import 'photo_viewer_screen.dart';
 
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
@@ -47,8 +47,6 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
   Widget build(BuildContext context) {
     final runtime = AppScope.of(context);
     final detail = runtime.selectedStep;
-    final media = runtime.selectedTripMedia;
-    final byId = {for (final item in media) item.id: item};
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -67,7 +65,7 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 actions: [
                   TextButton(
                     onPressed: _saving ? null : _save,
-                    child: const Text('完成'),
+                    child: Text('完成'),
                   ),
                 ],
               ),
@@ -89,11 +87,12 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                       const Divider(),
                       Row(
                         children: [
-                          const Icon(Icons.schedule_rounded),
+                          Icon(Icons.schedule_rounded),
                           const SizedBox(width: AppSpace.md),
-                          Text(detail == null
-                              ? '时间：现在'
-                              : '日期：${detail.step.localDate}'),
+                          Expanded(
+                              child: Text(detail == null
+                                  ? '时间：现在'
+                                  : '日期：${detail.step.localDate}')),
                         ],
                       ),
                     ],
@@ -103,20 +102,23 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
               const SizedBox(height: AppSpace.lg),
               Text('照片', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppSpace.sm),
+              Text('点照片查看大图，右上角可移除关联',
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: AppSpace.sm),
               if (_selectedMediaIds.isEmpty)
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(AppSpace.lg),
                     child: Column(
                       children: [
-                        const Icon(Icons.photo_library_outlined, size: 42),
+                        Icon(Icons.photo_library_outlined, size: 42),
                         const SizedBox(height: AppSpace.xs),
-                        const Text('还没有关联照片'),
+                        Text('还没有关联照片'),
                         const SizedBox(height: AppSpace.sm),
                         OutlinedButton.icon(
                           onPressed: _choosePhotos,
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('从本次旅行照片中选择'),
+                          icon: Icon(Icons.add_rounded),
+                          label: Text('从本次旅行照片中选择'),
                         ),
                       ],
                     ),
@@ -124,21 +126,23 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 )
               else ...[
                 SizedBox(
-                  height: 120,
+                  height: 146,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: _selectedMediaIds.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(width: AppSpace.sm),
                     itemBuilder: (context, index) {
-                      final item = byId[_selectedMediaIds[index]];
+                      final mediaId = _selectedMediaIds[index];
                       return SizedBox(
                         width: 120,
                         child: _PhotoTile(
-                          item: item,
-                          onTap: () => setState(() {
-                            _selectedMediaIds.removeAt(index);
-                          }),
+                          mediaId: mediaId,
+                          onTap: () => PhotoViewerScreen.open(
+                              context, _selectedMediaIds,
+                              index: index),
+                          onRemove:
+                              _saving ? null : () => _removePhoto(mediaId),
                         ),
                       );
                     },
@@ -146,8 +150,8 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 ),
                 TextButton.icon(
                   onPressed: _choosePhotos,
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('添加或调整照片'),
+                  icon: Icon(Icons.add_rounded),
+                  label: Text('添加或调整照片'),
                 ),
               ],
               const SizedBox(height: AppSpace.lg),
@@ -158,6 +162,7 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                     ),
                 decoration: const InputDecoration(
                   hintText: '足迹标题',
+                  filled: false,
                   border: InputBorder.none,
                 ),
               ),
@@ -168,6 +173,7 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 style: Theme.of(context).textTheme.bodyLarge,
                 decoration: const InputDecoration(
                   hintText: '写下这里发生的故事…',
+                  filled: false,
                   border: InputBorder.none,
                 ),
               ),
@@ -176,7 +182,7 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
         ),
       ),
       bottomNavigationBar: Material(
-        color: AppColors.canvas,
+        color: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         child: SafeArea(
           top: false,
@@ -194,15 +200,37 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 onPressed: _saving ? null : _save,
               ),
               const SizedBox(height: AppSpace.xs),
-              const Text(
+              Text(
                 '移除关联不会删除手机相册原图',
-                style: TextStyle(fontSize: 12, color: AppColors.muted),
+                style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  void _removePhoto(String mediaId) {
+    final index = _selectedMediaIds.indexOf(mediaId);
+    if (index < 0) return;
+    setState(() => _selectedMediaIds.removeAt(index));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: const Text('已从此足迹移除，保存后生效'),
+      action: SnackBarAction(
+          label: '撤销',
+          onPressed: () {
+            if (!mounted || _saving || _selectedMediaIds.contains(mediaId)) {
+              return;
+            }
+            setState(() => _selectedMediaIds.insert(
+                index.clamp(0, _selectedMediaIds.length), mediaId));
+          }),
+    ));
   }
 
   Future<void> _choosePhotos() async {
@@ -246,7 +274,8 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                       itemBuilder: (_, index) {
                         final item = items[index];
                         return _PhotoTile(
-                          item: item,
+                          mediaId: item.id,
+                          selectable: true,
                           selected: selected.contains(item.id),
                           onTap: () => update(() {
                             if (!selected.add(item.id)) {
@@ -314,59 +343,67 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
 }
 
 class _PhotoTile extends StatelessWidget {
-  final MediaSummary? item;
-  final bool selected;
+  const _PhotoTile(
+      {required this.mediaId,
+      required this.onTap,
+      this.onRemove,
+      this.selected = false,
+      this.selectable = false});
+  final String mediaId;
   final VoidCallback onTap;
-
-  const _PhotoTile({
-    required this.item,
-    required this.onTap,
-    this.selected = false,
-  });
+  final VoidCallback? onRemove;
+  final bool selected;
+  final bool selectable;
 
   @override
   Widget build(BuildContext context) {
-    // B02:缩略图缺失时经 MediaThumbnail 降级重建,不再直接读盘显示破图。
-    return Semantics(
-      button: true,
-      label: selected ? '已选择照片，点击取消选择' : '选择照片',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            PolaroidPhoto(
-              seed: (item?.id ?? '').hashCode,
-              width: 120,
-              showTape: false,
-              caption: null,
-              image: item != null
-                  ? MediaThumbnail(
-                      mediaId: item!.id,
-                      cacheWidth: 240,
-                    )
-                  : const Center(child: Icon(Icons.broken_image_outlined)),
-            ),
-            if (selected)
-              Positioned(
-                top: -8,
-                right: -8,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                  ),
+    final colors = Theme.of(context).colorScheme;
+    return Stack(children: [
+      Positioned.fill(
+          child: Semantics(
+        button: true,
+        label: selectable ? (selected ? '已选择照片，点击取消选择' : '选择照片') : '查看照片',
+        child: InkWell(
+          key: ValueKey('photo-preview-$mediaId'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: LayoutBuilder(
+              builder: (context, constraints) => Padding(
                   padding: const EdgeInsets.all(4),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                ),
-              ),
-          ],
+                  child: PolaroidPhoto(
+                    seed: mediaId.hashCode,
+                    width: (constraints.maxHeight - 28)
+                        .clamp(48.0, constraints.maxWidth - 8),
+                    showTape: false,
+                    image: MediaThumbnail(mediaId: mediaId, cacheWidth: 320),
+                  ))),
         ),
-      ),
-    );
+      )),
+      if (onRemove != null)
+        Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton.filledTonal(
+              key: ValueKey('photo-remove-$mediaId'),
+              tooltip: '移除照片关联',
+              onPressed: onRemove,
+              icon: const Icon(Icons.close_rounded, size: 18),
+              style: IconButton.styleFrom(
+                  backgroundColor: colors.surfaceContainerHighest,
+                  foregroundColor: colors.onSurface,
+                  minimumSize: const Size.square(48)),
+            )),
+      if (selected)
+        Positioned(
+            top: 8,
+            right: 8,
+            child: IgnorePointer(
+                child: CircleAvatar(
+              radius: 13,
+              backgroundColor: colors.primary,
+              child:
+                  Icon(Icons.check_rounded, color: colors.onPrimary, size: 18),
+            ))),
+    ]);
   }
 }

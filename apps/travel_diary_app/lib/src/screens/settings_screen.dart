@@ -31,28 +31,28 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     SwitchListTile(
-                      title: const Text('使用公制单位'),
-                      subtitle: const Text('距离显示为公里'),
+                      title: Text('使用公制单位'),
+                      subtitle: Text('距离显示为公里'),
                       value: metric,
-                      activeThumbColor: AppColors.primary,
+                      activeThumbColor: Theme.of(context).colorScheme.primary,
                       onChanged: (value) => _update(
                         context,
                         {'units': value ? 'metric' : 'imperial'},
                       ),
                     ),
                     const _DashedDivider(),
-                    const ListTile(
+                    ListTile(
                       leading: Icon(Icons.map_outlined,
-                          color: AppColors.primary),
+                          color: Theme.of(context).colorScheme.primary),
                       title: Text('地图与路线'),
                       subtitle: Text('同意后加载高德在线底图；断网时仍可查看本地路线'),
                     ),
                     const _DashedDivider(),
                     ListTile(
-                      leading: const Icon(Icons.shield_outlined,
-                          color: AppColors.primary),
-                      title: const Text('关闭高德在线地图'),
-                      subtitle: const Text('撤回同意；再次进入旅行时可重新启用'),
+                      leading: Icon(Icons.shield_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: Text('关闭高德在线地图'),
+                      subtitle: Text('撤回同意；再次进入旅行时可重新启用'),
                       onTap: () async {
                         try {
                           await const MethodChannel('travel_diary/amap')
@@ -78,9 +78,9 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.storage_outlined,
-                          color: AppColors.primary),
-                      title: const Text('已使用空间'),
+                      leading: Icon(Icons.storage_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: Text('已使用空间'),
                       subtitle: Text(
                         '数据库 ${_size(usage.databaseBytes)} · '
                         '照片 ${_size(usage.managedMediaBytes)} · '
@@ -88,22 +88,23 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       trailing: Text(
                         _size(usage.totalBytes),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'JournalSerif',
                           fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
                     const _DashedDivider(),
                     ListTile(
-                      leading: const Icon(Icons.cleaning_services_outlined,
-                          color: AppColors.primary),
-                      title: const Text(
+                      leading: Icon(Icons.cleaning_services_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: Text(
                         '清理可重建缓存',
-                        style: TextStyle(color: AppColors.primary),
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary),
                       ),
-                      subtitle: const Text('仅清理缩略图'),
+                      subtitle: Text('仅清理缩略图'),
                       onTap: () => _clearCache(context),
                     ),
                   ],
@@ -117,18 +118,19 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.backup_outlined,
-                          color: AppColors.primary),
-                      title: const Text('生成完整备份'),
-                      subtitle: const Text('包括旅行、路线、日记和已托管的照片'),
-                      trailing: const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.muted),
+                      leading: Icon(Icons.backup_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      title: Text('生成完整备份'),
+                      subtitle: Text('包括旅行、路线、日记和已托管的照片'),
+                      trailing: Icon(Icons.chevron_right_rounded,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                       onTap: runtime.busy ? null : () => _backup(context),
                     ),
                     const _DashedDivider(),
-                    const ListTile(
+                    ListTile(
                       leading: Icon(Icons.lock_outline_rounded,
-                          color: AppColors.primary),
+                          color: Theme.of(context).colorScheme.primary),
                       title: Text('本地优先'),
                       subtitle: Text('备份由你选择保存位置或分享方式'),
                     ),
@@ -187,16 +189,16 @@ class SettingsScreen extends StatelessWidget {
         final accepted = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('备份不包含部分原图'),
+            title: Text('备份不包含部分原图'),
             content: Text('$message。可继续生成不完整备份，恢复后照片可能缺失。'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
+                child: Text('取消'),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('继续备份'),
+                child: Text('继续备份'),
               ),
             ],
           ),

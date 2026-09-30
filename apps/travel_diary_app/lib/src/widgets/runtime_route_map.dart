@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:td_m5_map/td_m5_map.dart';
 
 import '../theme/app_theme.dart';
+import 'map_marker_layout.dart';
 
 /// Draws the actual M5 route geometry without requiring a network basemap.
 class RuntimeRouteMap extends StatelessWidget {
@@ -22,7 +23,8 @@ class RuntimeRouteMap extends StatelessWidget {
         scene.markers.isNotEmpty;
     // B01:空态按是否有定位数据区分。首点已入库但路线未生成时不显示误导文案,
     // 此时 markers 里已有 livePoint/stay 标记,hasGeometry 为 true。
-    final emptyLabel = scene.rawPointCount > 0 ? '已记录定位点，路线生成中' : '记录位置后，这里会显示真实路线';
+    final emptyLabel =
+        scene.rawPointCount > 0 ? '已记录定位点，路线生成中' : '记录位置后，这里会显示真实路线';
     return Semantics(
       image: true,
       label: '旅行路线图，${scene.routes.length} 段路线，${scene.markers.length} 个标记',
@@ -34,7 +36,9 @@ class RuntimeRouteMap extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                  child: CustomPaint(painter: _RoutePainter(scene))),
+                  child: CustomPaint(
+                      painter:
+                          _RoutePainter(scene, Theme.of(context).colorScheme))),
               if (!hasGeometry)
                 Center(
                   child: Card(
@@ -67,16 +71,17 @@ class RuntimeRouteMap extends StatelessWidget {
 
 class _RoutePainter extends CustomPainter {
   final MapScene scene;
-  const _RoutePainter(this.scene);
+  final ColorScheme colors;
+  const _RoutePainter(this.scene, this.colors);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xFFF1F1E8),
+      Paint()..color = colors.surfaceContainerLow,
     );
     final grid = Paint()
-      ..color = const Color(0xFFD8E0D6)
+      ..color = colors.outline.withValues(alpha: .25)
       ..strokeWidth = 1;
     for (var i = 1; i < 6; i++) {
       final x = size.width * i / 6;
@@ -124,7 +129,7 @@ class _RoutePainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = Colors.white
+          ..color = colors.surface
           ..strokeWidth = 9
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
@@ -140,25 +145,55 @@ class _RoutePainter extends CustomPainter {
           ..style = PaintingStyle.stroke,
       );
     }
-    for (final marker in scene.markers) {
-      final point = project(marker.coordinate);
-      canvas.drawCircle(point, 9, Paint()..color = Colors.white);
+    final dark = colors.brightness == Brightness.dark;
+    for (final group in layoutMapMarkers(scene.markers, project)) {
+      final point = group.position;
+      final kind = group.anchor.kind;
+      final color = markerColor(kind, dark);
+      if (kind == MapFeatureKind.livePoint) {
+        canvas.drawCircle(
+            point, 22, Paint()..color = color.withValues(alpha: .18));
+      }
+      canvas.drawCircle(point, kind == MapFeatureKind.step ? 13 : 10,
+          Paint()..color = colors.surface);
       canvas.drawCircle(
-        point,
-        6,
-        Paint()
-          ..color = switch (marker.kind) {
-            // B01:实时定位点用蓝色,区别于足迹绿点/建议黄点/停留。
-            MapFeatureKind.livePoint => Colors.blue,
-            MapFeatureKind.suggestion => AppColors.amber,
-            _ => AppColors.green,
-          },
-      );
+          point, kind == MapFeatureKind.step ? 10 : 7, Paint()..color = color);
+      if (kind == MapFeatureKind.stay || kind == MapFeatureKind.suggestion) {
+        canvas.drawCircle(point, 3, Paint()..color = colors.surface);
+      }
+      if (kind == MapFeatureKind.step) {
+        canvas.drawPath(
+            Path()
+              ..moveTo(point.dx - 4, point.dy)
+              ..lineTo(point.dx - 1, point.dy + 3)
+              ..lineTo(point.dx + 4, point.dy - 3),
+            Paint()
+              ..color = colors.surface
+              ..strokeWidth = 2
+              ..style = PaintingStyle.stroke);
+      }
+      if (group.members.length > 1) {
+        final center = point + const Offset(13, -14);
+        canvas.drawCircle(center, 11, Paint()..color = colors.onSurface);
+        final label = TextPainter(
+            text: TextSpan(
+                text: group.members.length > 99
+                    ? '99+'
+                    : '${group.members.length}',
+                style: TextStyle(
+                    color: colors.surface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700)),
+            textDirection: TextDirection.ltr)
+          ..layout();
+        label.paint(canvas, center - Offset(label.width / 2, label.height / 2));
+      }
     }
   }
 
   @override
   bool shouldRepaint(covariant _RoutePainter oldDelegate) =>
-      oldDelegate.scene.revision != scene.revision ||
+      oldDelegate.scene != scene ||
+      oldDelegate.colors != colors ||
       oldDelegate.scene.updating != scene.updating;
 }

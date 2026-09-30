@@ -29,46 +29,47 @@ class JournalCard extends StatelessWidget {
     final card = Container(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: const [
+        border: Border.all(
+            color:
+                Theme.of(context).colorScheme.outline.withValues(alpha: .35)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x1F8A6B4A), // 暖棕 12%
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.black.withValues(alpha: .16)
+                : const Color(0x108A6B4A), // 暖棕 12%
             blurRadius: 16,
             offset: Offset(0, 6),
           ),
         ],
       ),
       child: Material(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Padding(
-              padding: padding,
-              child: child,
-            ),
-            // 纸张纹理浮层：极淡的纤维与斑点，盖在内容上才有"纸"的感觉
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: const CustomPaint(painter: _PaperGrainPainter()),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Stack(
+            children: [
+              Padding(
+                padding: padding,
+                child: child,
+              ),
+              // 纸张纹理浮层：极淡的纤维与斑点，盖在内容上才有"纸"的感觉
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: const CustomPaint(painter: _PaperGrainPainter()),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
-    if (onTap == null) return card;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: card,
-      ),
-    );
+    return card;
   }
 }
 

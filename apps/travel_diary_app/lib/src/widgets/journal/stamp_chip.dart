@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
-
 /// 齿孔邮票形小标签（风景/美食/人文）：浅陶土底 + 虚线描边。
 class StampChip extends StatelessWidget {
   const StampChip({
@@ -24,13 +22,15 @@ class StampChip extends StatelessWidget {
       decoration: BoxDecoration(
         // 未选中：牛皮纸底（设计稿里的标签纸质感）
         color: selected
-            ? AppColors.primary
-            : AppColors.tape.withValues(alpha: 0.55),
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(8),
       ),
       child: CustomPaint(
         painter: _PerforationPainter(
-          color: selected ? Colors.white : AppColors.primary,
+          color: selected
+              ? Theme.of(context).colorScheme.onPrimary
+              : Theme.of(context).colorScheme.primary,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -39,7 +39,9 @@ class StampChip extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: selected ? Colors.white : AppColors.primary,
+                color: selected
+                    ? Theme.of(context).colorScheme.onPrimary
+                    : Theme.of(context).colorScheme.primary,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),

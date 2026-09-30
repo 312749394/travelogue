@@ -322,6 +322,10 @@ class FlutterNativeCollector implements NativeCollector {
 
   /// 启动看门狗:每分钟检查一次,录制中超过 [_watchdogSilenceLimit]
   /// 无定位回调且无错误时,判定定位流已静默死亡,走已有退避链路重订阅。
+  ///
+  /// B04 诊断:记录实际静默时长(silenceMs)。若 Dart isolate 曾被冻结,
+  /// 恢复后首次 tick 的 silenceMs 会远大于 _watchdogSilenceLimit,
+  /// 直接量化"冻结窗口",区分"流死了"与"Dart 被挂起"。
   void _startWatchdog(String token) {
     _stopWatchdog();
     _lastPositionAt = DateTime.now();
@@ -332,10 +336,13 @@ class FlutterNativeCollector implements NativeCollector {
       if (_watchdogFired) return;
       final last = _lastPositionAt;
       if (last == null) return;
-      if (DateTime.now().difference(last) >= _watchdogSilenceLimit) {
+      final silence = DateTime.now().difference(last);
+      if (silence >= _watchdogSilenceLimit) {
         _log.record(
           DiagnosticEvent.watchdogTimeout,
           callbackCount: _callbackCount,
+          // B04:实际静默毫秒数,用于量化 Dart 冻结窗口。
+          intervalMs: silence.inMilliseconds,
         );
         _watchdogFired = true;
         unawaited(
@@ -401,10 +408,18 @@ class FlutterNativeCollector implements NativeCollector {
       attempt: _retryAttempt,
       delayMs: retryDelay.inMilliseconds,
     );
+    // B04 诊断:记录计划触发时间,retryStarted 时对比实际延迟,
+    // 量化 Timer 在后台被推迟了多久。
+    final scheduledAt = DateTime.now();
     _retryTimer = Timer(retryDelay, () {
       _retryTimer = null;
       if (_activeToken != token || _activeConfig == null) return;
-      _log.record(DiagnosticEvent.retryStarted, attempt: _retryAttempt);
+      _log.record(
+        DiagnosticEvent.retryStarted,
+        attempt: _retryAttempt,
+        // B04:计划延迟 vs 实际延迟的差值,量化后台 Timer 推迟。
+        intervalMs: DateTime.now().difference(scheduledAt).inMilliseconds,
+      );
       try {
         _subscribe(_settings(_activeConfig!), token);
         // 重订阅后看门狗重新计时,给新订阅一个完整的静默窗口。

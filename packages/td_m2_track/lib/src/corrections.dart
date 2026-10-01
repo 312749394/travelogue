@@ -170,6 +170,10 @@ class TrackCorrections {
       tripId: tripId,
       payload: jsonEncode(correction.toJson()),
     );
+    // 修复:预览在入队后同调用内同步完成,不经队列认领;先 markRunning
+    // 再 complete,否则 complete 的 running 守卫使结果写入成为空操作,
+    // previewResult 永远看到 queued(与 GPX 导入相同的任务生命周期)。
+    jobs.markRunning(job.jobId);
     jobs.complete(job.jobId, resultJson: jsonEncode(preview.toJson()));
     return JobRef(
         jobId: job.jobId, state: 'succeeded', inputRevision: job.inputRevision);

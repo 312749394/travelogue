@@ -89,4 +89,14 @@ const Migration m3MigrationV1 = Migration(
   ],
 );
 
-const List<Migration> m3Migrations = [m3MigrationV1];
+const List<Migration> m3Migrations = [m3MigrationV1, m3MigrationV2];
+
+/// v2:相册扫描逐张按 platform_asset_id 查找(media_index._findByPlatformId),
+/// 需要以 platform_asset_id 为首列的索引。升级只追加,不回改 v1。
+const Migration m3MigrationV2 = Migration(
+  2,
+  'm3_platform_asset_index',
+  [
+    'CREATE INDEX idx_asset_platform_id ON media_asset (platform_asset_id);',
+  ],
+);

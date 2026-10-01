@@ -75,6 +75,10 @@ class JournalCommands {
       return Step.fromRowJson(jsonDecode(done) as Map<String, Object?>);
     }
 
+    // 修复:创建入口同样校验媒体存在性与去重,防止写入指向不存在
+    // media_asset 的关联。
+    if (input.media != null) store.validateMediaInputs(input.media!);
+
     final result = adb.transaction(() {
       dedupe.begin(ctx.requestId, inputHash);
       final ts = now();
@@ -288,14 +292,7 @@ class JournalCommands {
   /// Replace a step's photo selection in one revisioned user command.
   Step setMedia(String stepId, List<StepMediaInput> media, CommandContext ctx) {
     final step = store.requireLiveStep(stepId);
-    final ids = media.map((item) => item.mediaId).toList();
-    if (ids.toSet().length != ids.length) {
-      throw const InvalidInput('同一张照片不能重复关联足迹');
-    }
-    for (final id in ids) {
-      final rows = adb.rows('SELECT id FROM media_asset WHERE id = ?', [id]);
-      if (rows.isEmpty) throw InvalidInput('照片不存在', {'mediaId': id});
-    }
+    store.validateMediaInputs(media);
     final inputHash = stableHash(jsonEncode({
       'op': 'm4.commands.setMedia',
       'stepId': stepId,

@@ -330,6 +330,9 @@ class Organizer {
         );
         store.insertStep(step);
       }
+      // 修复:确认入口同样校验媒体存在性与去重,防止写入指向不存在
+      // media_asset 的关联或同图重复关联。
+      if (edits.media != null) store.validateMediaInputs(edits.media!);
       if (edits.media != null) store.replaceMedia(step.id, edits.media!);
       if (edits.tags != null) store.replaceTags(step.id, edits.tags!);
       store.upsertLink(StepSourceLink(

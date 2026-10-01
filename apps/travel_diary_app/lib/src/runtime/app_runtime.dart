@@ -45,8 +45,6 @@ class AppRuntime extends ChangeNotifier {
     m3.MediaMatching.jobKind,
     m4.SuggestionEngine.jobKind,
     ExportFlow.jobKind,
-    BackupFlow.jobKind,
-    RestoreFlow.jobKind,
     TripDeletionFlow.jobKind,
   ];
 
@@ -127,6 +125,14 @@ class AppRuntime extends ChangeNotifier {
       databasePath: databasePath,
     );
     database.migrate();
+    // 备份/整体恢复已取消:先终结旧版本遗留的 m6_backup/m6_restore 任务
+    // (幂等,只影响这两个 kind),再回收上次进程遗留的运行任务。
+    // 顺序不可颠倒——旧任务不能被先恢复成可执行状态。
+    final retiredJobs = m6.retireLegacyJobs();
+    DiagnosticLog.instance.record(
+      DiagnosticEvent.legacyJobsRetired,
+      count: retiredJobs,
+    );
     // This app owns the only Dart job executor; a restarted process may
     // reclaim every job left running by its predecessor.
     final recoveredJobs = m1.jobs.recoverStaleRunning(maxAge: null);
@@ -785,32 +791,6 @@ class AppRuntime extends ChangeNotifier {
         );
         final path = rows.isEmpty ? null : rows.first['file_name'] as String?;
         if (path == null) throw const InvalidStateError('游记导出失败');
-        return path;
-      });
-
-  Future<String> createBackup({bool allowIncomplete = false}) =>
-      _perform(() async {
-        final databasePath = m6.storageQuery.databasePath!;
-        final output = Directory(
-          '${File(databasePath).parent.path}${Platform.pathSeparator}backups',
-        )..createSync(recursive: true);
-        final plan = m6.backupFlow.preflight(BackupOptions(
-          outputDirectory: output.path,
-          allowIncomplete: allowIncomplete,
-        ));
-        if (!plan.complete && !allowIncomplete) {
-          throw InvalidStateError(
-            '有 ${plan.missingMediaIds.length} 张照片尚未完整保存，暂不能生成完整备份',
-          );
-        }
-        m6.backupFlow.create(plan.planId, _context('backup'));
-        m6.runOnePendingJob();
-        final rows = database.rows(
-          'SELECT file_name FROM backup_record WHERE id = ?',
-          [plan.planId],
-        );
-        final path = rows.isEmpty ? null : rows.first['file_name'] as String?;
-        if (path == null) throw const InvalidStateError('备份失败');
         return path;
       });
 

@@ -50,6 +50,9 @@ enum DiagnosticEvent {
   operationFailed,
   eventHandlerFailed,
   jobsRecovered,
+  /// 备份/整体恢复功能取消后的升级兼容:旧版本遗留的 m6_backup / m6_restore
+  /// 任务在启动时被终结为 cancelled 的数量。
+  legacyJobsRetired,
   jobFailed,
   jobRecoveryFailed,
   jobWakeFailed,

@@ -1,6 +1,6 @@
 /// 托管文件布局(架构总览 + SCHEMA):
 /// - 媒体副本:`<root>/media/<mediaId>.<ext>`,`managed_media.relative_path` 存相对路径;
-/// - 缩略图:`<root>/thumbs/<mediaId>.jpg`(可重建,不进完整备份必需集);
+/// - 缩略图:`<root>/thumbs/<mediaId>.jpg`(可重建);
 /// - 复制临时文件:`<root>/tmp/`,协议结束后不残留。
 /// 所有文件 I/O 都经过注入的目录根,测试用临时目录。
 library;

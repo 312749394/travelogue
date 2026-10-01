@@ -1,5 +1,5 @@
 name: td_m6_data
-description: M6 数据与设置:Settings、PrivacyZone、完整备份、整体恢复、删除协调。
+description: M6 数据与设置:Settings、PrivacyZone、存储统计、删除协调与退役功能升级兼容。
 version: 0.1.0
 publish_to: none
 
@@ -19,8 +19,6 @@ dependencies:
     path: ../td_m4_journal
   td_m5_map:
     path: ../td_m5_map
-  archive: ^3.6.0
-  crypto: ^3.0.0
 
 dev_dependencies:
   lints: ^5.0.0

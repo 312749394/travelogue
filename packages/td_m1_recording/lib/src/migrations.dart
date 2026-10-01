@@ -107,4 +107,9 @@ CREATE TABLE track_ingest_watermark (
   updated_at INTEGER NOT NULL
 );''',
   ]),
+  // v2:SCHEMA.md 新增 idx_point_ingest_seq(入库水位全局 MAX(ingest_seq) 用)。
+  // 升级只追加新版本,不回改 v1。
+  Migration(2, 'm1_ingest_seq_index', [
+    'CREATE INDEX idx_point_ingest_seq ON raw_track_point (ingest_seq);',
+  ]),
 ];

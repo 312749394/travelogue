@@ -84,6 +84,8 @@ CREATE TABLE raw_track_point (
 );
 CREATE UNIQUE INDEX idx_point_dedupe ON raw_track_point (session_id, source_key);
 CREATE INDEX idx_point_trip_seq ON raw_track_point (trip_id, ingest_seq);
+-- v2:入库水位按全局 MAX(ingest_seq) 取值,需要以 ingest_seq 为首列的索引
+CREATE INDEX idx_point_ingest_seq ON raw_track_point (ingest_seq);
 
 CREATE TABLE recording_gap (
   id TEXT PRIMARY KEY,

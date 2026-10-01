@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
@@ -111,30 +110,15 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpace.lg),
-              const StampLabel(text: '数据备份'),
+              const StampLabel(text: '数据说明'),
               const SizedBox(height: AppSpace.sm),
               JournalCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: Icon(Icons.backup_outlined,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: Text('生成完整备份'),
-                      subtitle: Text('包括旅行、路线、日记和已托管的照片'),
-                      trailing: Icon(Icons.chevron_right_rounded,
-                          color:
-                              Theme.of(context).colorScheme.onSurfaceVariant),
-                      onTap: runtime.busy ? null : () => _backup(context),
-                    ),
-                    const _DashedDivider(),
-                    ListTile(
-                      leading: Icon(Icons.lock_outline_rounded,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: Text('本地优先'),
-                      subtitle: Text('备份由你选择保存位置或分享方式'),
-                    ),
-                  ],
+                padding: const EdgeInsets.all(AppSpace.md),
+                child: Text(
+                  '游记保存在这部手机。当前不提供备份与整体恢复。卸载应用或清除应用数据会删除本机游记。导出的轨迹和回顾用于查看或分享，不能恢复为应用内数据。',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               if (runtime.busy) ...[
@@ -167,47 +151,6 @@ class SettingsScreen extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         AppSnack.show(context, runtime.lastError ?? '清理缓存失败');
-      }
-    }
-  }
-
-  Future<void> _backup(BuildContext context,
-      {bool allowIncomplete = false}) async {
-    final runtime = AppScope.of(context);
-    try {
-      final path = await runtime.createBackup(
-        allowIncomplete: allowIncomplete,
-      );
-      if (!context.mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(path)], text: '旅行日记完整备份'),
-      );
-    } catch (_) {
-      if (!context.mounted) return;
-      final message = runtime.lastError ?? '备份失败';
-      if (!allowIncomplete && message.contains('尚未完整保存')) {
-        final accepted = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text('备份不包含部分原图'),
-            content: Text('$message。可继续生成不完整备份，恢复后照片可能缺失。'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text('继续备份'),
-              ),
-            ],
-          ),
-        );
-        if (accepted == true && context.mounted) {
-          await _backup(context, allowIncomplete: true);
-        }
-      } else {
-        AppSnack.show(context, message);
       }
     }
   }

@@ -7,6 +7,7 @@ import 'package:td_m2_track/td_m2_track.dart' as m2;
 import 'package:travel_diary_app/src/app.dart';
 import 'package:travel_diary_app/src/runtime/app_runtime.dart';
 import 'package:travel_diary_app/src/runtime/app_scope.dart';
+import 'package:travel_diary_app/src/screens/settings_screen.dart';
 
 void main() {
   testWidgets('关闭创建旅行弹窗后页面保持正常', (tester) async {
@@ -108,20 +109,33 @@ void main() {
     }
   });
 
-  test('旅行和足迹可生成并校验完整备份', () async {
+  testWidgets('设置页无备份入口，显示本机数据说明', (tester) async {
     final directory =
-        Directory.systemTemp.createTempSync('travel-diary-backup-');
+        Directory.systemTemp.createTempSync('travel-diary-settings-');
     final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
     try {
-      await runtime.createTrip('测试旅行', startRecording: false);
-      await runtime.createStep(title: '第一站', body: '故事');
+      await tester.pumpWidget(
+        AppScope(
+          runtime: runtime,
+          child: const MaterialApp(home: SettingsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-      final path = await runtime.createBackup();
-      final validation = runtime.m6.backupQuery.validate(path);
-      expect(File(path).existsSync(), isTrue);
-      expect(validation.valid, isTrue);
-      expect(validation.complete, isTrue);
+      expect(find.text('生成完整备份'), findsNothing);
+      expect(find.text('数据备份'), findsNothing);
+      final notice =
+          find.textContaining('当前不提供备份与整体恢复');
+      await tester.scrollUntilVisible(notice, 300);
+      await tester.pumpAndSettle();
+      expect(
+        notice,
+        findsOneWidget,
+        reason: '设置页必须以常规文案说明本机保存与无备份',
+      );
+      expect(tester.takeException(), isNull);
     } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
       runtime.dispose();
       directory.deleteSync(recursive: true);
     }

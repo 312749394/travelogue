@@ -202,8 +202,7 @@ class JobQueue {
 
   /// 取消某旅行所有未执行任务;返回取消数量。
   /// 正在执行的任务仅标记取消,执行器提交前必须复核(架构总览 A14)。
-  int cancelTripPending(String tripId) {
-    final pending = adb.rows(
+  int cancelTripPending(String tripId) {    final pending = adb.rows(
         "SELECT job_id FROM job WHERE trip_id = ? AND state IN ('queued','waiting')",
         [tripId]);
     adb.db.execute(
@@ -213,6 +212,27 @@ class JobQueue {
         'UPDATE job SET cancel_requested = 1, updated_at = ? WHERE trip_id = ? AND state = \'running\'',
         [now(), tripId]);
     return pending.length;
+  }
+
+  /// 退役指定 kind:把这些 kind 的全部非终态(queued/running/waiting)任务
+  /// 一次事务原子终结为 cancelled,设 cancel_requested=1、清除计划唤醒时间、
+  /// 写入固定原因码。其他 kind 的任务不受影响;幂等——重复调用只终结
+  /// 仍为非终态的行,已是终态的行保持原样。供已取消功能的升级兼容使用
+  /// (如 M6 备份/整体恢复退役),必须在 migrate() 之后、任务恢复之前调用。
+  int cancelRetiredKinds(Set<String> kinds, {String reason = 'feature_retired'}) {
+    if (kinds.isEmpty) return 0;
+    final ts = now();
+    final placeholders = List.filled(kinds.length, '?').join(',');
+    var count = 0;
+    adb.transaction(() {
+      adb.db.execute(
+          "UPDATE job SET state = 'cancelled', cancel_requested = 1, "
+          "next_run_at = NULL, last_error = ?, updated_at = ? "
+          "WHERE kind IN ($placeholders) AND state IN ('queued','running','waiting')",
+          [reason, ts, ...kinds]);
+      count = adb.db.updatedRows;
+    });
+    return count;
   }
 
   void checkpoint(String jobId, String checkpointJson) {

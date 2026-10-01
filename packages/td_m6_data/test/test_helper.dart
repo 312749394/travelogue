@@ -10,50 +10,13 @@ import 'package:td_m4_journal/td_m4_journal.dart';
 import 'package:td_m5_map/td_m5_map.dart';
 import 'package:td_m6_data/td_m6_data.dart';
 
-class FakeRestoreTarget implements RestoreTarget {
-  bool prepared = false;
-  bool committed = false;
-  int restoredTrips = 0;
-  List<String> sessionStates = const [];
-  List<String> mediaNames = const [];
-
-  @override
-  void prepareForRestore() => prepared = true;
-
-  @override
-  void commitRestore(String stagedDatabasePath, String stagedMediaDirectory) {
-    final db = AppDatabase.file(stagedDatabasePath);
-    try {
-      restoredTrips =
-          db.rows('SELECT COUNT(*) AS c FROM trip').first['c'] as int;
-      sessionStates = db
-          .rows('SELECT state FROM recording_session ORDER BY id')
-          .map((r) => r['state'] as String)
-          .toList();
-    } finally {
-      db.close();
-    }
-    final media = Directory(stagedMediaDirectory);
-    mediaNames = media.existsSync()
-        ? media
-            .listSync(recursive: true)
-            .whereType<File>()
-            .map((f) => f.path.split(RegExp(r'[/\\]')).last)
-            .toList()
-        : const [];
-    committed = true;
-  }
-}
-
 class Harness {
   final AppDatabase adb = AppDatabase.memory();
   late final EventBus bus;
   late final Directory root;
   late final Directory dataRoot;
-  late final Directory backupRoot;
   late final Directory exportRoot;
   late final Directory mapRoot;
-  late final FakeRestoreTarget restoreTarget;
   late final M6DataModule m6;
   var nowMs = 1800000000000;
 
@@ -65,11 +28,8 @@ class Harness {
     adb.registerMigrations('m5', m5Migrations);
     root = Directory.systemTemp.createTempSync('td_m6_test_');
     dataRoot = Directory('${root.path}${Platform.pathSeparator}data');
-    backupRoot = Directory('${root.path}${Platform.pathSeparator}backups')
-      ..createSync(recursive: true);
     exportRoot = Directory('${root.path}${Platform.pathSeparator}exports');
     mapRoot = Directory('${root.path}${Platform.pathSeparator}maps');
-    restoreTarget = FakeRestoreTarget();
     bus = EventBus(clock: () => nowMs);
     m6 = M6DataModule(
         adb: adb,
@@ -77,7 +37,6 @@ class Harness {
         dataRoot: dataRoot.path,
         exportRoot: exportRoot.path,
         mapCacheRoot: mapRoot.path,
-        restoreTarget: restoreTarget,
         clock: () => nowMs);
     m6.migrate();
   }
@@ -144,14 +103,5 @@ class Harness {
         operation_id, created_at, updated_at)
       VALUES (?, ?, 'recording', 'recording', ?, ?, ?)
     ''', [newId('session'), tripId, newId('op'), nowMs, nowMs]);
-  }
-
-  String makeBackup({bool allowIncomplete = false}) {
-    final plan = m6.backupFlow.preflight(BackupOptions(
-        outputDirectory: backupRoot.path, allowIncomplete: allowIncomplete));
-    m6.backupFlow.create(plan.planId, ctx());
-    if (!m6.runOnePendingJob()) throw StateError('没有执行备份任务');
-    return adb.rows('SELECT file_name FROM backup_record WHERE id = ?',
-        [plan.planId]).first['file_name'] as String;
   }
 }

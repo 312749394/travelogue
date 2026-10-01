@@ -244,8 +244,6 @@ CREATE TABLE media_asset (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX idx_asset_trip ON media_asset (trip_id, normalized_time_utc);
--- v3:相册扫描逐张按 platform_asset_id 查找,需要以 platform_asset_id 为首列的索引
-CREATE INDEX idx_asset_platform_id ON media_asset (platform_asset_id);
 
 CREATE TABLE managed_media (
   media_id TEXT PRIMARY KEY,

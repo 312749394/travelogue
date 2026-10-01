@@ -134,9 +134,17 @@ class RecordingFlow {
       emittedFrom = 'none';
       emittedTo = granted ? 'starting' : 'blocked';
     } else {
+      // 修复:复用路径同样打开幂等窗口(begin 为 INSERT OR IGNORE,
+      // 失败重试路径安全),与新建会话路径一致。
+      dedupe.begin(ctx.requestId, inputHash);
       final next = granted ? 'starting' : 'blocked';
+      // 修复:blocked 重试是用户的明确新意图,持久化意图同步回到 recording,
+      // 否则"暂停中被杀→恢复转 blocked→重试"后 desired_state 残留 paused,
+      // 每次启动核对都会误报 desiredStateDrift。
       final changed = _transition(sessionId, priorState, next,
-          blockedReason: blockedReason, mode: granted ? config.mode : null);
+          blockedReason: blockedReason,
+          mode: granted ? config.mode : null,
+          desiredState: granted ? 'recording' : null);
       if (changed) {
         emittedFrom = priorState;
         emittedTo = next;
@@ -241,6 +249,9 @@ class RecordingFlow {
       throw InvalidStateError(
           '只能在 recording 状态暂停', {'sessionId': sessionId, 'state': st});
     }
+    // 修复:幂等窗口自此打开(begin 为 INSERT OR IGNORE,重试安全);
+    // 此前 pause 成功后从未写 cmd_dedupe 结果,同 requestId 重试会整条重跑。
+    dedupe.begin(ctx.requestId, inputHash);
     if (st == 'recording') {
       final changed = _transition(sessionId, 'recording', 'pausing',
           desiredState: 'paused');
@@ -307,6 +318,8 @@ class RecordingFlow {
       throw InvalidStateError(
           '只能在 paused 状态继续记录', {'sessionId': sessionId, 'state': st});
     }
+    // 修复:幂等窗口自此打开,与 pause/closeSession 对齐。
+    dedupe.begin(ctx.requestId, inputHash);
     adb.transaction(() {
       adb.db.execute(
         "UPDATE recording_session SET desired_state = 'recording', updated_at = ? WHERE id = ?",
@@ -359,6 +372,8 @@ class RecordingFlow {
     if (st == 'stopped') {
       return _resultFromRow(s, ok: true, warnings: const ['already_stopped']);
     }
+    // 修复:幂等窗口自此打开,与 pause/resume 对齐。
+    dedupe.begin(ctx.requestId, inputHash);
     if (st != 'stopping') {
       const allowed = {'starting', 'recording', 'pausing', 'paused', 'blocked'};
       if (!allowed.contains(st)) {

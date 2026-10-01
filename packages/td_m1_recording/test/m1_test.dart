@@ -254,6 +254,40 @@ void main() {
           h.m1.tripQuery.list().items.where((t) => t.id == trip.id), isEmpty);
     });
 
+    test('pause/resume/closeSession 成功后写入 cmd_dedupe 结果', () async {
+      final h = Harness();
+      final trip = await h.createTrip('杭州慢游');
+      final s = await h.startRecording(trip.id);
+
+      String? dedupeResult(String requestId) {
+        final rows = h.adb.rows(
+            'SELECT result_json FROM cmd_dedupe WHERE request_id = ?',
+            [requestId]);
+        return rows.isEmpty ? null : rows.first['result_json'] as String?;
+      }
+
+      final pauseCtx = h.ctx();
+      await h.m1.flow.pause(s, pauseCtx);
+      expect(dedupeResult(pauseCtx.requestId), isNotNull,
+          reason: 'pause 成功必须落 cmd_dedupe 结果,否则同 requestId 重试整条重跑');
+
+      final resumeCtx = h.ctx();
+      await h.m1.flow.resume(s, resumeCtx);
+      expect(dedupeResult(resumeCtx.requestId), isNotNull);
+
+      final closeCtx = h.ctx();
+      await h.m1.flow.closeSession(s, closeCtx);
+      expect(dedupeResult(closeCtx.requestId), isNotNull);
+    });
+
+    test('迁移 v2:raw_track_point.ingest_seq 全局索引存在', () {
+      final h = Harness();
+      final names = h.adb.rows(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_point_ingest_seq'");
+      expect(names, hasLength(1),
+          reason: '入库水位按全局 MAX(ingest_seq) 取值,无索引会随点数线性变慢');
+    });
+
     test('列表分页无重无漏', () async {
       final h = Harness();
       for (var i = 0; i < 5; i++) {

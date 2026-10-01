@@ -176,4 +176,41 @@ void main() {
     await m1.recovery.recoverIntegrity(applyRepair: true);
     expect(dbState(sessionId), 'paused');
   });
+
+  test('blocked 重试回到 recording 后,持久化意图同步为 recording', () async {
+    String desired(String sessionId) => (adb.rows(
+            'SELECT desired_state FROM recording_session WHERE id = ?',
+            [sessionId]).first['desired_state'] as String);
+
+    final tripId = await createTrip();
+    final started = (await m1.flow.start(
+      tripId,
+      const CollectorConfig(),
+      CommandContext(requestId: newRequestId()),
+    ))
+        .value;
+    final sessionId = started.sessionId!;
+    await m1.flow.pause(sessionId, CommandContext(requestId: newRequestId()));
+    expect(desired(sessionId), 'paused');
+
+    // 进程被杀:恢复检查转 blocked,持久化意图不改写。
+    collector.kill();
+    await m1.recovery.recoverIntegrity(applyRepair: true);
+    expect(dbState(sessionId), 'blocked');
+    expect(desired(sessionId), 'paused');
+
+    // 用户点重试:start 复用会话回 recording 时,desired_state 同步回到
+    // recording,否则每次启动核对都误报 desiredStateDrift。
+    final retried = (await m1.flow.start(
+      tripId,
+      const CollectorConfig(),
+      CommandContext(requestId: newRequestId()),
+    ))
+        .value;
+    expect(retried.ok, isTrue);
+    expect(retried.sessionId, sessionId);
+    expect(dbState(sessionId), 'recording');
+    expect(desired(sessionId), 'recording',
+        reason: '重试是用户的明确新意图,desired_state 不得残留 paused');
+  });
 }

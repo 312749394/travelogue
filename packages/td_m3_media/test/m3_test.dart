@@ -171,6 +171,25 @@ void main() {
       );
     });
 
+    test('进行中的旅行不被 planned_end 截断:计划结束后的照片仍入库', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.newTrip('进行中');
+      // 已越过计划结束时间但旅行尚未结束:实际结束时间为 NULL。
+      h.adb.db.execute(
+          'UPDATE trip SET planned_end_utc = ?, actual_end_utc = NULL WHERE id = ?',
+          [day + 12 * 60 * minute, trip]);
+      h.photos.addAsset('during', capturedAtUtc: day + 10 * 60 * minute);
+      h.photos.addAsset('after-plan', capturedAtUtc: day + 15 * 60 * minute);
+
+      final ref = h.m3.index.scan(tripId: trip, ctx: h.ctx());
+      h.drainJobs();
+      final summary = h.m3.index.scanSummary(ref.jobId)!;
+      expect(summary.newAssets, 2,
+          reason: '计划结束之后拍的照片仍属于进行中的旅行,不得按 planned_end 截断');
+      expect(summary.skippedOutsideRange, 0);
+    });
+
     test('手动选择不受扫描授权限制;相机偏移校正保留原始时间(A07)', () {
       final h = Harness();
       addTearDown(h.dispose);
@@ -629,6 +648,24 @@ void main() {
       expect(best.anchorId, stayId);
       expect(best.method, 'exif_and_track');
       expect(best.confidence, greaterThan(0.6));
+    });
+
+    test('候选归属匹配目标旅行:mediaIds 路径不校验归属,候选挂目标旅行', () {
+      final (h, trip, _, _) = matchHarness();
+      addTearDown(h.dispose);
+      final t0 = day + 10 * 60 * minute;
+      // 媒体行挂在另一条旅行名下(跨旅行引用/手动指定),拍摄时间落在
+      // 本旅行的停留窗口内;经 mediaIds 路径对本旅行重算。
+      final other = h.newTrip('别的旅行');
+      final media =
+          h.insertAssetRow(other, t0 + 5 * minute, lat: 30.0001, lng: 120.0);
+
+      h.m3.matching.schedule(trip, mediaIds: [media], ctx: h.ctx());
+      h.drainJobs();
+      final c = h.m3.matchingQuery.candidates(media);
+      expect(c, isNotEmpty, reason: '时间与坐标都指向本旅行,应产生候选');
+      expect(c.every((x) => x.tripId == trip), isTrue,
+          reason: '候选必须挂在匹配目标旅行上,下游 M4 按 c.trip_id 过滤才能看到');
     });
 
     test('时间与坐标指向不同地点:拒绝且原因可见(A08)', () {

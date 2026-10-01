@@ -103,9 +103,12 @@ class MediaIndex {
     }
 
     final t = tripRows.first;
+    // 修复:结束侧只看实际结束时间——尚未结束的旅行(进行中)不再被
+    // planned_end 截断,否则超过计划结束时间之后拍的照片会一直被当作
+    // 范围外跳过,索引持续缺失。null 端点在 TimeRange 语义里是不限。
     final tripRange = TimeRange(
       startUtc: dbInt(t['actual_start_utc']) ?? dbInt(t['planned_start_utc']),
-      endUtc: dbInt(t['actual_end_utc']) ?? dbInt(t['planned_end_utc']),
+      endUtc: dbInt(t['actual_end_utc']),
     );
     final effective = requested.intersection(tripRange);
 

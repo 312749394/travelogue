@@ -741,6 +741,9 @@ class FlutterPhotoSource implements PhotoSourceAdapter, PhotoThumbnailSource {
     _knownMetadata.clear();
     _bytes.clear();
     _thumbnails.clear();
+    // 修复:_entities 纳入扫描期缓存的生命周期——此前只增不减,跨多次
+    // 扫描持有所有见过的 AssetEntity(含平台侧资源引用)。
+    _entities.clear();
     if (!permission.hasAccess) {
       await onPage(0);
       return 0;
@@ -835,6 +838,8 @@ class FlutterPhotoSource implements PhotoSourceAdapter, PhotoThumbnailSource {
     _metadata.clear();
     _bytes.clear();
     _thumbnails.clear();
+    // 扫描结束即释放实体句柄;后续按 ID 取用走 AssetEntity.fromId。
+    _entities.clear();
     return total;
   }
 

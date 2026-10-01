@@ -297,7 +297,7 @@ class _EmptyTrips extends StatelessWidget {
             const SizedBox(height: AppSpace.md),
             Text('记住一段旅程', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: AppSpace.xs),
-            Text('位置、照片和故事只保存在你的设备上。'),
+            Text('还没有旅行'),
           ],
         ),
       ),

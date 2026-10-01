@@ -102,7 +102,7 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
               const SizedBox(height: AppSpace.lg),
               Text('照片', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppSpace.sm),
-              Text('点照片查看大图，右上角可移除关联',
+              Text('点照片查看大图',
                   style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: AppSpace.sm),
               if (_selectedMediaIds.isEmpty)

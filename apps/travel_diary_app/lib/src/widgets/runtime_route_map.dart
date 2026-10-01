@@ -24,7 +24,7 @@ class RuntimeRouteMap extends StatelessWidget {
     // B01:空态按是否有定位数据区分。首点已入库但路线未生成时不显示误导文案,
     // 此时 markers 里已有 livePoint/stay 标记,hasGeometry 为 true。
     final emptyLabel =
-        scene.rawPointCount > 0 ? '已记录定位点，路线生成中' : '记录位置后，这里会显示真实路线';
+        scene.rawPointCount > 0 ? '已记录定位点，路线生成中' : '暂无定位点';
     return Semantics(
       image: true,
       label: '旅行路线图，${scene.routes.length} 段路线，${scene.markers.length} 个标记',

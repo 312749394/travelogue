@@ -147,7 +147,7 @@ class _EmptyReview extends StatelessWidget {
                   color: AppColors.green, size: 48),
               const SizedBox(height: AppSpace.sm),
               Text('都整理好了', style: Theme.of(context).textTheme.titleLarge),
-              const Text('新的地点或照片建议会出现在这里。'),
+              const Text('暂无整理建议'),
             ],
           ),
         ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
@@ -38,33 +37,6 @@ class SettingsScreen extends StatelessWidget {
                         context,
                         {'units': value ? 'metric' : 'imperial'},
                       ),
-                    ),
-                    const _DashedDivider(),
-                    ListTile(
-                      leading: Icon(Icons.map_outlined,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: Text('地图与路线'),
-                      subtitle: Text('同意后加载高德在线底图；断网时仍可查看本地路线'),
-                    ),
-                    const _DashedDivider(),
-                    ListTile(
-                      leading: Icon(Icons.shield_outlined,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: Text('关闭高德在线地图'),
-                      subtitle: Text('撤回同意；再次进入旅行时可重新启用'),
-                      onTap: () async {
-                        try {
-                          await const MethodChannel('travel_diary/amap')
-                              .invokeMethod<void>('revokeConsent');
-                          if (context.mounted) {
-                            AppSnack.show(context, '已关闭高德在线地图');
-                          }
-                        } catch (_) {
-                          if (context.mounted) {
-                            AppSnack.show(context, '关闭失败，请重试');
-                          }
-                        }
-                      },
                     ),
                   ],
                 ),

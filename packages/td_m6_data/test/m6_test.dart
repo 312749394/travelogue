@@ -321,6 +321,32 @@ void main() {
       expect(h.adb.rows('SELECT id FROM media_asset WHERE id = ?', [media]),
           isEmpty);
     });
+
+    test('备份执行发现取消:任务终结为 cancelled,不残留 running', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      h.media(trip, [h.step(trip)]);
+      final plan = h.m6.backupFlow
+          .preflight(BackupOptions(outputDirectory: h.backupRoot.path));
+      final ref = h.m6.backupFlow.create(plan.planId, h.ctx());
+
+      // 模拟执行开始后、提交前的取消竞态。
+      h.adb.db.execute(
+          "UPDATE job SET state = 'running' WHERE job_id = ?", [ref.jobId]);
+      h.m6.jobs.requestCancel(ref.jobId);
+
+      h.m6.backupFlow.execute(h.m6.jobs.byId(ref.jobId)!);
+      expect(
+          h.adb.rows('SELECT state FROM job WHERE job_id = ?',
+              [ref.jobId]).first['state'],
+          'cancelled',
+          reason: '执行器发现取消必须终结任务,不得永久停留在 running');
+      expect(
+          h.adb.rows('SELECT state FROM backup_record WHERE id = ?',
+              [plan.planId]).first['state'],
+          'cancelled');
+    });
   });
 
   group('M6 扩展边界与鲁棒性验证', () {

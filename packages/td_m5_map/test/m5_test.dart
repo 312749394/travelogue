@@ -220,6 +220,27 @@ void main() {
       h.m5.exportFlow.cancel(cancelled.jobId, h.ctx());
       expect(h.m5.exportQuery.observe(cancelled.jobId).state, 'cancelled');
     });
+
+    test('执行器发现取消:任务终结为 cancelled,不残留 running', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final run = h.analysis(trip);
+      h.segment(run, trip);
+      final preview = h.m5.trackExport
+          .preview(trip, const TrackExportScope(), const ExportPrivacyPolicy());
+      final ref = h.m5.exportFlow.start(preview.previewId, h.ctx());
+
+      // 模拟执行开始后、提交前的取消竞态:任务已 running,随后收到取消请求。
+      h.adb.db.execute(
+          "UPDATE job SET state = 'running' WHERE job_id = ?", [ref.jobId]);
+      h.m5.exportFlow.cancel(ref.jobId, h.ctx());
+
+      final progress = h.m5.exportFlow.execute(h.m5.jobs.byId(ref.jobId)!);
+      expect(progress.state, 'cancelled');
+      expect(h.m5.jobs.byId(ref.jobId)!.isTerminal, isTrue,
+          reason: '执行器发现取消必须终结任务,不得永久停留在 running');
+    });
   });
 
   group('M5 扩展边界与鲁棒性验证', () {

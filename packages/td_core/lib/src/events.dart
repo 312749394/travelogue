@@ -80,12 +80,31 @@ class EventBus {
     }
   }
 
+  /// 移除订阅;不存在时静默返回。
+  void unsubscribe(void Function(AppEvent) handler, {String? kind}) {
+    if (kind == null) {
+      _allListeners.remove(handler);
+    } else {
+      _listeners[kind]?.remove(handler);
+    }
+  }
+
   void publish(AppEvent event) {
+    // 修复:单个监听者异常被隔离,不中断其他监听者。事件在事务提交之后
+    // 发布,监听者抛错不得让已成功提交的写入对调用方表现为失败。
     for (final h in _allListeners.toList()) {
-      h(event);
+      try {
+        h(event);
+      } catch (_) {
+        // 隔离;监听者自行记录诊断。
+      }
     }
     for (final h in (_listeners[event.kind] ?? const []).toList()) {
-      h(event);
+      try {
+        h(event);
+      } catch (_) {
+        // 隔离;监听者自行记录诊断。
+      }
     }
   }
 

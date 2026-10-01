@@ -173,9 +173,12 @@ class JobQueue {
         'SELECT * FROM job WHERE ${conds.join(' AND ')} ORDER BY created_at LIMIT 1',
         params);
     if (rows.isEmpty) return null;
+    // 修复:领取更新带状态与取消条件,只有仍处于可执行状态才转为 running。
     adb.db.execute(
-        "UPDATE job SET state = 'running', attempts = attempts + 1, updated_at = ? WHERE job_id = ?",
+        "UPDATE job SET state = 'running', attempts = attempts + 1, updated_at = ? "
+        "WHERE job_id = ? AND state IN ('queued','waiting') AND cancel_requested = 0",
         [ts, rows.first['job_id']]);
+    if (adb.db.updatedRows == 0) return null;
     return byId(rows.first['job_id'] as String);
   }
 
@@ -218,10 +221,33 @@ class JobQueue {
         [checkpointJson, now(), jobId]);
   }
 
+  /// 完成:仅对 running 任务生效。已失败/取消/排队的任务不被覆盖为
+  /// succeeded(修复:防止迟到的提交或并发恢复路径把任务状态改写)。
   void complete(String jobId, {String? resultJson}) {
     adb.db.execute(
-        "UPDATE job SET state = 'succeeded', result = ?, updated_at = ? WHERE job_id = ?",
+        "UPDATE job SET state = 'succeeded', result = ?, updated_at = ? "
+        "WHERE job_id = ? AND state = 'running'",
         [resultJson, now(), jobId]);
+  }
+
+  /// 标记任务为运行中。供入队后在同一调用内直接执行、不经队列认领的
+  /// 任务使用(如 GPX 导入:任务行只作记录与查询),使
+  /// queued → running → succeeded 的生命周期与 complete 的守卫一致。
+  void markRunning(String jobId) {
+    adb.db.execute(
+        "UPDATE job SET state = 'running', attempts = attempts + 1, updated_at = ? "
+        "WHERE job_id = ? AND state = 'queued'",
+        [now(), jobId]);
+  }
+
+  /// 执行器在运行中发现取消请求时终结任务:running → cancelled。
+  /// 只对 running 任务生效;修复:此前执行器取消路径只置位标志不终结,
+  /// 任务会永久停留在 running(占用 dedupeKey 直到重启恢复)。
+  void terminateCancelled(String jobId) {
+    adb.db.execute(
+        "UPDATE job SET state = 'cancelled', cancel_requested = 1, updated_at = ? "
+        "WHERE job_id = ? AND state = 'running'",
+        [now(), jobId]);
   }
 
   /// 失败:未超次数转 waiting 重试;超次数或被要求取消则 failed。
@@ -242,7 +268,18 @@ class JobQueue {
   }
 
   /// 运行中任务改为等待外部条件(如网络恢复)。
+  /// 已被请求取消的运行任务不得进入 waiting——claimNext 要求
+  /// cancel_requested = 0,会形成永远无法领取也无法失败的僵尸;
+  /// 此时直接终结为 failed。
   void waitFor(String jobId, int untilMs) {
+    final j = byId(jobId);
+    if (j == null) return;
+    if (j.cancelRequested) {
+      adb.db.execute(
+          "UPDATE job SET state = 'failed', last_error = 'cancelled while waiting', updated_at = ? WHERE job_id = ?",
+          [now(), jobId]);
+      return;
+    }
     adb.db.execute(
         "UPDATE job SET state = 'waiting', next_run_at = ?, updated_at = ? WHERE job_id = ?",
         [untilMs, now(), jobId]);

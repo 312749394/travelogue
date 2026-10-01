@@ -206,6 +206,63 @@ void main() {
       expect(done.result, '{"ok":true}');
       expect(done.isTerminal, isTrue);
     });
+
+    test('complete 只对 running 任务生效,不覆盖其他状态', () {
+      final done = q.enqueue(kind: 'k1', dedupeKey: 'd1');
+      q.claimNext();
+      q.complete(done.jobId);
+      // 迟到的再次提交不得改写已成功任务。
+      q.complete(done.jobId, resultJson: '{"late":1}');
+      expect(q.byId(done.jobId)!.result, isNull);
+      expect(q.byId(done.jobId)!.state, JobState.succeeded);
+
+      final queued = q.enqueue(kind: 'k2', dedupeKey: 'd2');
+      q.complete(queued.jobId, resultJson: '{"ghost":1}');
+      expect(q.byId(queued.jobId)!.state, JobState.queued,
+          reason: '排队任务不能被 complete 直接标成成功');
+
+      final failed = q.enqueue(kind: 'k3', dedupeKey: 'd3');
+      // 第二部分遗留的 d2 仍为 queued 且创建更早,按 kind 领取目标任务。
+      q.claimNext(kind: 'k3');
+      q.fail(failed.jobId, 'boom', maxAttempts: 1);
+      q.complete(failed.jobId, resultJson: '{"ghost":2}');
+      expect(q.byId(failed.jobId)!.state, JobState.failed,
+          reason: '失败任务不能被 complete 复活');
+    });
+
+    test('waitFor 对已请求取消的运行任务直接终结为 failed', () {
+      final j = q.enqueue(kind: 'k', dedupeKey: 'd');
+      q.claimNext();
+      q.requestCancel(j.jobId);
+      q.waitFor(j.jobId, nowMs + 60 * 1000);
+      final done = q.byId(j.jobId)!;
+      expect(done.state, JobState.failed,
+          reason: '已请求取消的任务进入 waiting 会成为永远无法领取的僵尸');
+      expect(done.lastError, 'cancelled while waiting');
+
+      // 未请求取消的等待行为不变。
+      final j2 = q.enqueue(kind: 'k2', dedupeKey: 'd2');
+      q.claimNext();
+      q.waitFor(j2.jobId, nowMs + 60 * 1000);
+      expect(q.byId(j2.jobId)!.state, JobState.waiting);
+    });
+
+    test('terminateCancelled 把运行中任务终结为 cancelled 且不可被覆盖', () {
+      final j = q.enqueue(kind: 'k', dedupeKey: 'd');
+      q.claimNext();
+      q.requestCancel(j.jobId); // 运行中:仅置位取消标志。
+      expect(q.byId(j.jobId)!.state, JobState.running);
+
+      q.terminateCancelled(j.jobId);
+      final done = q.byId(j.jobId)!;
+      expect(done.state, JobState.cancelled);
+      expect(done.isTerminal, isTrue);
+
+      // 迟到的提交不得改写终态。
+      q.complete(j.jobId, resultJson: '{"late":1}');
+      expect(q.byId(j.jobId)!.state, JobState.cancelled);
+      expect(q.byId(j.jobId)!.result, isNull);
+    });
   });
 
   group('EventBus', () {
@@ -221,6 +278,39 @@ void main() {
       // clock 注入生效
       bus.subscribe((e) => expect(e.atUtcMs, 42), kind: AppEvent.tripTrashed);
       bus.emit(AppEvent.tripTrashed);
+    });
+
+    test('监听者异常被隔离,其他监听者仍收到事件且 publish 不抛', () {
+      final bus = EventBus(clock: () => 42);
+      final seen = <String>[];
+      bus.subscribe((e) => throw StateError('boom'));
+      bus.subscribe((e) => seen.add('after:${e.kind}'));
+      bus.subscribe((e) => seen.add('kind:${e.entityId}'),
+          kind: AppEvent.journalChanged);
+      expect(
+        () => bus.emit(AppEvent.journalChanged, tripId: 't1', entityId: 's1'),
+        returnsNormally,
+        reason: '事件在事务提交后发布,监听者异常不得让提交方表现为失败',
+      );
+      expect(seen, ['after:JournalChanged', 'kind:s1'],
+          reason: '抛错监听者之后的订阅者仍收到事件');
+    });
+
+    test('unsubscribe 后不再收到事件', () {
+      final bus = EventBus(clock: () => 42);
+      final seen = <String>[];
+      void all(AppEvent e) => seen.add('all:${e.kind}');
+      void kind(AppEvent e) => seen.add('kind:${e.kind}');
+      bus.subscribe(all);
+      bus.subscribe(kind, kind: AppEvent.tripFinished);
+      bus.emit(AppEvent.tripFinished);
+      expect(seen, ['all:TripFinished', 'kind:TripFinished']);
+
+      bus.unsubscribe(all);
+      bus.unsubscribe(kind, kind: AppEvent.tripFinished);
+      bus.emit(AppEvent.tripFinished);
+      expect(seen, ['all:TripFinished', 'kind:TripFinished'],
+          reason: '退订后事件不再派发');
     });
   });
 }

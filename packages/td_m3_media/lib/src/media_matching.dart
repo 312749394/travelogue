@@ -211,7 +211,7 @@ class MediaMatching {
       final evaluated =
           _evaluate(media, tripId, stays, gaps, tripSpan);
 
-      created += _persistForMedia(mediaId, runId, evaluated.candidates);
+      created += _persistForMedia(tripId, mediaId, runId, evaluated.candidates);
       if (evaluated.bestAutoSelectable) autoSelectable.add(mediaId);
 
       // 已有决定不覆盖;锚点变化时提示差异(DecisionDiff)。
@@ -569,19 +569,21 @@ class MediaMatching {
 
   /// 持久化候选:同 (media, anchor, run, reject) 已存在则跳过(幂等不堆积);
   /// 本轮没有再出现、且未被任何决定引用的旧候选删除。
-  int _persistForMedia(String mediaId, String? runId, List<_NewCandidate> list) {
+  /// [tripId] 是本轮匹配的目标旅行:候选归属目标旅行,而不是媒体所有者——
+  /// 手动导入(trip_id NULL)或跨旅行引用的媒体,此前会把候选挂到 ''/别的
+  /// 旅行,下游 M4 按 c.trip_id 过滤永远看不到;清理同样只作用于本旅行。
+  int _persistForMedia(
+      String tripId, String mediaId, String? runId, List<_NewCandidate> list) {
     var created = 0;
     adb.transaction(() {
-      final existing =
-          adb.rows('SELECT * FROM match_candidate WHERE media_id = ?', [mediaId]);
+      final existing = adb.rows(
+          'SELECT * FROM match_candidate WHERE media_id = ? AND trip_id = ?',
+          [mediaId, tripId]);
       final decidedCandidateIds = adb
           .rows(
               'SELECT candidate_id FROM match_decision WHERE candidate_id IS NOT NULL')
           .map((r) => r['candidate_id'] as String)
           .toSet();
-      final mediaTripId = dbText(adb
-          .rows('SELECT trip_id FROM media_asset WHERE id = ?', [mediaId])
-          .first['trip_id']);
 
       final keepKeys = <String>{};
       for (final c in list) {
@@ -600,7 +602,7 @@ class MediaMatching {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''', [
             newId('mcan'),
-            mediaTripId ?? '',
+            tripId,
             mediaId,
             runId,
             c.anchorKind,

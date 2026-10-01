@@ -107,9 +107,10 @@ CREATE TABLE track_ingest_watermark (
   updated_at INTEGER NOT NULL
 );''',
   ]),
-  // v2:SCHEMA.md 新增 idx_point_ingest_seq(入库水位全局 MAX(ingest_seq) 用)。
-  // 升级只追加新版本,不回改 v1。
-  Migration(2, 'm1_ingest_seq_index', [
+  Migration(2, 'm1_point_ingest_seq_index', [
+    // 修复:入库热路径按全局 MAX(ingest_seq) 取水位(每个定位批次一次),
+    // 没有以 ingest_seq 为首列的索引时 SQLite 退化为全表/全索引扫描,
+    // 代价随总点数线性增长;GPX 大导入同理且发生在导入事务内。
     'CREATE INDEX idx_point_ingest_seq ON raw_track_point (ingest_seq);',
   ]),
 ];

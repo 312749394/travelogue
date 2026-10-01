@@ -852,6 +852,78 @@ void main() {
     });
   });
 
+  group('回收站旅行写防护', () {
+    test('旅行进入回收站后,其足迹不可再编辑/换图/删除', () {
+      final h = Harness();
+      final trip = h.newTrip('被回收的旅行');
+      final mx = h.addMedia(trip, normalizedTimeUtc: t1015);
+      final step = h.m4.commands.createManualStep(
+          trip,
+          StepContent(
+              title: '足迹',
+              startUtc: t1000,
+              status: StepStatus.confirmed,
+              media: [StepMediaInput(mediaId: mx)]),
+          h.ctx());
+
+      // 旅行软删除(模拟 M1 trash / 删除流程)。
+      h.adb.db.execute(
+          'UPDATE trip SET deleted_at = ? WHERE id = ?', [h.nowMs, trip]);
+
+      expect(
+          () => h.m4.commands.updateStep(step.id, StepPatch(title: '改名'),
+              h.ctx(expectedRevision: step.revision)),
+          throwsA(isA<InvalidStateError>()),
+          reason: '回收站旅行的足迹不可编辑');
+      expect(
+          () => h.m4.commands.setMedia(
+              step.id,
+              [StepMediaInput(mediaId: mx)],
+              h.ctx(expectedRevision: step.revision)),
+          throwsA(isA<InvalidStateError>()),
+          reason: '回收站旅行的足迹不可改关联');
+      expect(
+          () => h.m4.commands.trashStep(step.id, h.ctx()),
+          throwsA(isA<InvalidStateError>()),
+          reason: '回收站旅行的足迹不可再单独删除');
+      expect(h.m4.query.getStep(step.id).step.title, '足迹',
+          reason: '拒绝路径不得改动内容');
+    });
+  });
+
+  group('创建入口媒体校验', () {
+    test('createManualStep:不存在或重复的媒体关联被拒绝', () {
+      final h = Harness();
+      final trip = h.newTrip('校验媒体');
+      final mx = h.addMedia(trip, normalizedTimeUtc: t1015);
+      expect(
+          () => h.m4.commands.createManualStep(
+              trip,
+              StepContent(
+                  title: '不存在',
+                  startUtc: t1000,
+                  status: StepStatus.confirmed,
+                  media: [StepMediaInput(mediaId: 'media_none')]),
+              h.ctx()),
+          throwsA(isA<InvalidInput>()));
+      expect(
+          () => h.m4.commands.createManualStep(
+              trip,
+              StepContent(
+                  title: '重复',
+                  startUtc: t1000,
+                  status: StepStatus.confirmed,
+                  media: [
+                    StepMediaInput(mediaId: mx),
+                    StepMediaInput(mediaId: mx)
+                  ]),
+              h.ctx()),
+          throwsA(isA<InvalidInput>()));
+      expect(h.countRows('step', '1=1'), 0, reason: '校验失败不产生足迹');
+      expect(h.countRows('step_media', '1=1'), 0, reason: '不产生半截关联');
+    });
+  });
+
   group('整理队列 reviewQueue', () {
     test('聚合三类来源且不重复计数', () {
       final h = Harness();

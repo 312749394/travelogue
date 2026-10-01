@@ -155,7 +155,25 @@ class JournalStore {
   Step requireLiveStep(String stepId) {
     final s = requireStep(stepId);
     if (s.isDeleted) throw InvalidStateError('足迹已在回收站', {'stepId': stepId});
+    // 修复:回收站旅行的足迹同样不可写(软删除旅行时同步标记不可写)——
+    // saveDraft/confirmStep/updateStep/setMedia/reorderMedia/setVisibility/
+    // trashStep 均经此处校验。
+    requireLiveTrip(s.tripId);
     return s;
+  }
+
+  /// 媒体关联输入校验:不重复、且每张照片必须已存在。
+  /// createManualStep / confirmSuggestion / setMedia 共用,防止经创建或
+  /// 确认入口写入指向不存在 media_asset 的关联或同图重复关联。
+  void validateMediaInputs(List<StepMediaInput> media) {
+    final ids = [for (final m in media) m.mediaId];
+    if (ids.toSet().length != ids.length) {
+      throw const InvalidInput('同一张照片不能重复关联足迹');
+    }
+    for (final id in ids) {
+      final rows = adb.rows('SELECT id FROM media_asset WHERE id = ?', [id]);
+      if (rows.isEmpty) throw InvalidInput('照片不存在', {'mediaId': id});
+    }
   }
 
   /// 乐观并发校验:expectedRevision 与当前修订不符抛 ConflictError。

@@ -109,7 +109,7 @@ void main() {
     }
   });
 
-  testWidgets('设置页无备份入口，显示本机数据说明', (tester) async {
+  testWidgets('设置页无备份入口、无数据说明卡片', (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('travel-diary-settings-');
     final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
@@ -124,14 +124,11 @@ void main() {
 
       expect(find.text('生成完整备份'), findsNothing);
       expect(find.text('数据备份'), findsNothing);
-      final notice =
-          find.textContaining('当前不提供备份与整体恢复');
-      await tester.scrollUntilVisible(notice, 300);
-      await tester.pumpAndSettle();
+      expect(find.text('数据说明'), findsNothing);
       expect(
-        notice,
-        findsOneWidget,
-        reason: '设置页必须以常规文案说明本机保存与无备份',
+        find.textContaining('当前不提供备份与整体恢复'),
+        findsNothing,
+        reason: '用户已否决数据说明卡片，设置页不再展示该文案',
       );
       expect(tester.takeException(), isNull);
     } finally {

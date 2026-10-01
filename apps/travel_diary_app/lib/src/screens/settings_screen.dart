@@ -109,18 +109,6 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpace.lg),
-              const StampLabel(text: '数据说明'),
-              const SizedBox(height: AppSpace.sm),
-              JournalCard(
-                padding: const EdgeInsets.all(AppSpace.md),
-                child: Text(
-                  '游记保存在这部手机。当前不提供备份与整体恢复。卸载应用或清除应用数据会删除本机游记。导出的轨迹和回顾用于查看或分享，不能恢复为应用内数据。',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
               if (runtime.busy) ...[
                 const SizedBox(height: AppSpace.md),
                 const LinearProgressIndicator(),

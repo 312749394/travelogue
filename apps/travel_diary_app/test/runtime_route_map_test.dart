@@ -21,7 +21,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: RuntimeRouteMap(scene: _scene()))),
     );
-    expect(find.text('记录位置后，这里会显示真实路线'), findsOneWidget);
+    expect(find.text('暂无定位点'), findsOneWidget);
     expect(find.text('已记录定位点，路线生成中'), findsNothing);
   });
 
@@ -32,7 +32,7 @@ void main() {
           home: Scaffold(body: RuntimeRouteMap(scene: _scene(rawPointCount: 3)))),
     );
     expect(find.text('已记录定位点，路线生成中'), findsOneWidget);
-    expect(find.text('记录位置后，这里会显示真实路线'), findsNothing);
+    expect(find.text('暂无定位点'), findsNothing);
   });
 
   testWidgets('有 livePoint 标记时不显示空态卡片', (tester) async {
@@ -51,7 +51,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: RuntimeRouteMap(scene: scene))),
     );
-    expect(find.text('记录位置后，这里会显示真实路线'), findsNothing);
+    expect(find.text('暂无定位点'), findsNothing);
     expect(find.text('已记录定位点，路线生成中'), findsNothing);
   });
 }

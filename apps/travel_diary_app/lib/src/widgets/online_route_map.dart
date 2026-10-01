@@ -99,10 +99,6 @@ class _OnlineRouteMapState extends State<OnlineRouteMap> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('启用高德在线地图'),
-        content: const Text(
-          '地图将联网加载底图，并在地图上展示本机保存的旅行轨迹和足迹。'
-          '请先阅读高德开放平台隐私权政策，再决定是否启用。',
-        ),
         actions: [
           TextButton(
             // 打开外部浏览器查看隐私政策:失败只丢弃,不让未处理的异步异常红屏。

@@ -113,12 +113,6 @@ class _MapStartupGateState extends State<MapStartupGate> {
                                       .headlineMedium,
                                 ),
                                 const SizedBox(height: AppSpace.md),
-                                const Text(
-                                  '同意后，旅行页将默认联网加载高德底图，并显示本机保存的路线与足迹。'
-                                  '你可以先阅读高德开放平台隐私权政策；不同意也能继续使用游记和本地路线图。',
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: AppSpace.md),
                                 TextButton(
                                   onPressed: _busy ? null : _openPolicy,
                                   child: const Text('查看高德隐私政策'),

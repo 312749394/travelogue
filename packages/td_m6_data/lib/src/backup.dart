@@ -201,7 +201,8 @@ class BackupFlow {
         adb.db.execute(
             "UPDATE backup_record SET state = 'cancelled', updated_at = ? WHERE id = ?",
             [now(), planId]);
-        jobs.requestCancel(job.jobId);
+        // 修复:执行器发现取消必须终结任务(此前只置位标志,任务永久 running)。
+        jobs.terminateCancelled(job.jobId);
         return '';
       }
       if (finalFile.existsSync()) finalFile.deleteSync();

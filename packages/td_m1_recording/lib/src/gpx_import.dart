@@ -104,6 +104,9 @@ class TrackImport {
         state: 'succeeded',
         inputRevision: currentRevision,
       );
+      // 修复:先打开幂等窗口再写结果;此前未 begin 直接 complete 是空操作,
+      // 同 requestId 的重试会绕过已完成结果缓存。
+      dedupe.begin(ctx.requestId, inputHash);
       dedupe.complete(ctx.requestId, jsonEncode({
         'jobId': ref.jobId,
         'state': ref.state,
@@ -136,6 +139,9 @@ class TrackImport {
         'coordinateSystem': options.coordinateSystem,
       }),
     );
+    // 导入在本调用内同步执行,不经队列认领;先把任务转为 running,
+    // 使 complete 的 running 守卫与 observeJob 的状态语义保持诚实。
+    jobs.markRunning(job.jobId);
 
     final ts = now();
     final pendingRanges = <Map<String, Object?>>[];

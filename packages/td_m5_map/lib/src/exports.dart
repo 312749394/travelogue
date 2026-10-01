@@ -78,6 +78,8 @@ class ExportFlow {
     }
     if (jobs.isCancelRequested(job.jobId)) {
       _cancelRecord(previewId);
+      // 修复:执行器发现取消必须终结任务,否则永久停留在 running。
+      jobs.terminateCancelled(job.jobId);
       return ExportProgress(previewId: previewId, state: 'cancelled');
     }
     final preview =
@@ -95,6 +97,7 @@ class ExportFlow {
       if (jobs.isCancelRequested(job.jobId)) {
         if (temp.existsSync()) temp.deleteSync();
         _cancelRecord(previewId);
+        jobs.terminateCancelled(job.jobId);
         return ExportProgress(previewId: previewId, state: 'cancelled');
       }
       if (finalFile.existsSync()) finalFile.deleteSync();

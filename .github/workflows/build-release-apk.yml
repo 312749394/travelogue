@@ -56,7 +56,7 @@ jobs:
             --abi arm64-v8a --mode release \
             --revision '${{ github.sha }}' \
             --output build/app/outputs/flutter-apk/apk-report.json
-          sha256sum build/app/outputs/flutter-apk/app-release.apk > build/app/outputs/flutter-apk/app-release.apk.sha256
+          (cd build/app/outputs/flutter-apk && sha256sum app-release.apk > app-release.apk.sha256)
           python3 - <<'PY'
           import json, os
           from pathlib import Path

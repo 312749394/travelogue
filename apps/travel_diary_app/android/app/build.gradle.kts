@@ -38,7 +38,10 @@ android {
         ndk {
             val abis = System.getenv("ANDROID_ABI_FILTERS")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: listOf("arm64-v8a")
-            abiFilters += abis
+            // Flutter populates its supported ABI defaults before this block.
+            // Replace them so third-party libraries follow the selected target.
+            abiFilters.clear()
+            abiFilters.addAll(abis)
         }
     }
 

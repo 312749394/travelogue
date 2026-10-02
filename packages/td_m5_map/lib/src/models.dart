@@ -371,6 +371,35 @@ class TrackExportScope {
       {'dateRange': dateRange?.toJson(), 'includeEstimated': includeEstimated};
 }
 
+/// 预览时冻结的足迹文本快照:生成期不再读实时 step,避免预览与生成之间
+/// 的编辑被混进成品却沿用旧内容版本号(M5 文档 §75)。
+class ExportStepSnapshot {
+  final String stepId;
+  final String? title;
+  final String? body;
+  final String? place;
+
+  const ExportStepSnapshot({
+    required this.stepId,
+    this.title,
+    this.body,
+    this.place,
+  });
+  Map<String, Object?> toJson() => {
+        'stepId': stepId,
+        if (title != null) 'title': title,
+        if (body != null) 'body': body,
+        if (place != null) 'place': place,
+      };
+  factory ExportStepSnapshot.fromJson(Map<String, Object?> j) =>
+      ExportStepSnapshot(
+        stepId: j['stepId'] as String,
+        title: j['title'] as String?,
+        body: j['body'] as String?,
+        place: j['place'] as String?,
+      );
+}
+
 class ExportPreview {
   final String previewId;
   final String tripId;
@@ -378,6 +407,7 @@ class ExportPreview {
   final ExportFormat format;
   final String contentRevision;
   final List<String> stepIds;
+  final List<ExportStepSnapshot> steps;
   final List<List<Coordinate>> routeParts;
   final List<String> missingMediaIds;
   final ExportPrivacyPolicy privacy;
@@ -389,6 +419,7 @@ class ExportPreview {
       required this.format,
       required this.contentRevision,
       required this.stepIds,
+      this.steps = const [],
       required this.routeParts,
       required this.missingMediaIds,
       required this.privacy,
@@ -400,6 +431,7 @@ class ExportPreview {
         'format': format.name,
         'contentRevision': contentRevision,
         'stepIds': stepIds,
+        'steps': [for (final s in steps) s.toJson()],
         'routeParts': [
           for (final part in routeParts) [for (final p in part) p.toJson()]
         ],
@@ -414,6 +446,10 @@ class ExportPreview {
       format: ExportFormat.values.byName(j['format'] as String),
       contentRevision: j['contentRevision'] as String,
       stepIds: [for (final v in j['stepIds'] as List) v as String],
+      steps: [
+        for (final s in (j['steps'] as List? ?? const []))
+          ExportStepSnapshot.fromJson((s as Map).cast<String, Object?>())
+      ],
       routeParts: [
         for (final part in j['routeParts'] as List)
           [

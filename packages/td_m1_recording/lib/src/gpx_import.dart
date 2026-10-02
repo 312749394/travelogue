@@ -252,11 +252,14 @@ List<_GpxPoint> _parseGpx(String text) {
     final lon = double.tryParse(el.getAttribute('lon') ?? '');
     final eleText = _childText(el, 'ele');
     final timeText = _childText(el, 'time');
+    // 修复:海拔做有限性校验——Infinity 原样入库会污染 altitude,
+    // 非有限值一律按缺失处理。
+    final ele = eleText == null ? null : double.tryParse(eleText);
     result.add(_GpxPoint(
       i,
       (lat != null && lat >= -90 && lat <= 90) ? lat : null,
       (lon != null && lon >= -180 && lon <= 180) ? lon : null,
-      eleText == null ? null : double.tryParse(eleText),
+      (ele != null && ele.isFinite) ? ele : null,
       timeText == null ? null : _parseIsoUtc(timeText),
     ));
     i++;

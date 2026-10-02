@@ -2,6 +2,14 @@ name: Build Release APK（正式包）
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/build-release-apk.yml'
+      - 'apps/travel_diary_app/android/app/build.gradle.kts'
+      - 'apps/travel_diary_app/tool/check_apk.py'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -37,11 +45,35 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK (arm64)
-        run: flutter build apk --release --target-platform android-arm64
+        env:
+          ANDROID_ABI_FILTERS: arm64-v8a
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=APP_BUILD_REVISION=${{ github.sha }}
+
+      - name: Verify APK architecture and record size
+        run: |
+          python3 tool/check_apk.py \
+            --apk build/app/outputs/flutter-apk/app-release.apk \
+            --abi arm64-v8a --mode release \
+            --revision '${{ github.sha }}' \
+            --output build/app/outputs/flutter-apk/apk-report.json
+          (cd build/app/outputs/flutter-apk && sha256sum app-release.apk > app-release.apk.sha256)
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads(Path('build/app/outputs/flutter-apk/apk-report.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f"APK: {report['apkMB']} MB / {report['apkMiB']} MiB\n\n")
+              summary.write(f"Architecture: {report['abi']}\n\n")
+              summary.write(f"Commit: `{report['revision']}`\n\n")
+              summary.write(f"SHA256: `{report['sha256']}`\n")
+          PY
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-release-apk
-          path: apps/travel_diary_app/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            apps/travel_diary_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/travel_diary_app/build/app/outputs/flutter-apk/apk-report.json
+            apps/travel_diary_app/build/app/outputs/flutter-apk/app-release.apk.sha256
           if-no-files-found: error

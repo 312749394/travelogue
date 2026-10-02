@@ -45,6 +45,8 @@ class AppRuntime extends ChangeNotifier {
     m3.MediaMatching.jobKind,
     m4.SuggestionEngine.jobKind,
     ExportFlow.jobKind,
+    BackupFlow.jobKind,
+    RestoreFlow.jobKind,
     TripDeletionFlow.jobKind,
   ];
 
@@ -125,14 +127,6 @@ class AppRuntime extends ChangeNotifier {
       databasePath: databasePath,
     );
     database.migrate();
-    // 备份/整体恢复已取消:先终结旧版本遗留的 m6_backup/m6_restore 任务
-    // (幂等,只影响这两个 kind),再回收上次进程遗留的运行任务。
-    // 顺序不可颠倒——旧任务不能被先恢复成可执行状态。
-    final retiredJobs = m6.retireLegacyJobs();
-    DiagnosticLog.instance.record(
-      DiagnosticEvent.legacyJobsRetired,
-      count: retiredJobs,
-    );
     // This app owns the only Dart job executor; a restarted process may
     // reclaim every job left running by its predecessor.
     final recoveredJobs = m1.jobs.recoverStaleRunning(maxAge: null);
@@ -195,6 +189,14 @@ class AppRuntime extends ChangeNotifier {
     ForegroundSignal.addListener(runtime._handleForegroundResumed);
     runtime._wireEvents();
     await m1.recovery.recoverIntegrity(applyRepair: true);
+    // 清理过期命令幂等记录(cmd_dedupe 按批次累积,无界增长)。
+    m1.pruneCommandDedupe();
+    // M3 托管副本完整性核对(A10):清理中断临时文件、补登"已移动未记账"、
+    // 丢失文件如实失败;被重排为 queued 的条目续传复制任务。
+    final copyReport = m3Module.storage.recoverCopyIntegrity();
+    if (copyReport.resetToQueued.isNotEmpty) {
+      m3Module.storage.ensureManagedCopy(copyReport.resetToQueued);
+    }
     runtime.refresh();
     runtime._scheduleJobs();
     DiagnosticLog.instance.record(DiagnosticEvent.bootstrapCompleted);
@@ -539,6 +541,9 @@ class AppRuntime extends ChangeNotifier {
 
   Future<void> startRecordingFor(String tripId) => _perform(() async {
         final trip = m1.tripQuery.get(tripId).trip;
+        // Android 13+ 请求通知权限:前台服务通知是"正在记录"的系统可见
+        // 提示;请求结果不阻塞记录启动,失败只影响通知显示。
+        unawaited(SystemPermissions.requestNotificationPermission());
         final result = await m1.flow.start(
           tripId,
           const CollectorConfig(
@@ -679,7 +684,9 @@ class AppRuntime extends ChangeNotifier {
 
   Future<void> _ensureMediaCopies(List<String> mediaIds) async {
     if (mediaIds.isEmpty) return;
-    final platformIds = <String>[];
+    // (mediaId, platformAssetId) 配对:没有平台引用的媒体照常走复制流程,
+    // 由复制任务按源不可用如实报错。
+    final pairs = <(String, String?)>[];
     for (final id in mediaIds) {
       final rows = database.rows(
         'SELECT platform_asset_id FROM media_asset WHERE id = ?',
@@ -687,15 +694,32 @@ class AppRuntime extends ChangeNotifier {
       );
       final platformId =
           rows.isEmpty ? null : rows.first['platform_asset_id'] as String?;
-      if (platformId != null) platformIds.add(platformId);
+      pairs.add((id, platformId));
     }
     try {
-      await photoSource.preloadOriginals(platformIds);
-      m3Module.storage.ensureManagedCopy(mediaIds, ctx: _context('copy-media'));
-      m3Module.runOnePendingJob();
+      // 修复:分批预载与复制,峰值内存只持有小批原图——原先一次预载
+      // 全部所选原图,几十张大图即可达数百 MB。
+      const batchSize = 4;
+      var incomplete = false;
+      for (var i = 0; i < pairs.length; i += batchSize) {
+        final batch = pairs.sublist(
+            i, i + batchSize > pairs.length ? pairs.length : i + batchSize);
+        await photoSource.preloadOriginals([
+          for (final (_, platformId) in batch)
+            if (platformId != null) platformId
+        ]);
+        m3Module.storage.ensureManagedCopy(
+          [for (final (id, _) in batch) id],
+          ctx: _context('copy-media'),
+        );
+        m3Module.runOnePendingJob();
+        if (batch.any(
+            (p) => m3Module.storage.stateOf(p.$1) != m3.ManagedCopyState.ready)) {
+          incomplete = true;
+        }
+      }
       _scheduleJobs();
-      if (mediaIds.any(
-          (id) => m3Module.storage.stateOf(id) != m3.ManagedCopyState.ready)) {
+      if (incomplete) {
         throw const InvalidStateError('部分照片副本尚未保存完成，请稍后重试');
       }
     } catch (error) {
@@ -791,6 +815,32 @@ class AppRuntime extends ChangeNotifier {
         );
         final path = rows.isEmpty ? null : rows.first['file_name'] as String?;
         if (path == null) throw const InvalidStateError('游记导出失败');
+        return path;
+      });
+
+  Future<String> createBackup({bool allowIncomplete = false}) =>
+      _perform(() async {
+        final databasePath = m6.storageQuery.databasePath!;
+        final output = Directory(
+          '${File(databasePath).parent.path}${Platform.pathSeparator}backups',
+        )..createSync(recursive: true);
+        final plan = m6.backupFlow.preflight(BackupOptions(
+          outputDirectory: output.path,
+          allowIncomplete: allowIncomplete,
+        ));
+        if (!plan.complete && !allowIncomplete) {
+          throw InvalidStateError(
+            '有 ${plan.missingMediaIds.length} 张照片尚未完整保存，暂不能生成完整备份',
+          );
+        }
+        m6.backupFlow.create(plan.planId, _context('backup'));
+        m6.runOnePendingJob();
+        final rows = database.rows(
+          'SELECT file_name FROM backup_record WHERE id = ?',
+          [plan.planId],
+        );
+        final path = rows.isEmpty ? null : rows.first['file_name'] as String?;
+        if (path == null) throw const InvalidStateError('备份失败');
         return path;
       });
 

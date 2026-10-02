@@ -289,7 +289,7 @@ CREATE TABLE match_decision (
 CREATE UNIQUE INDEX idx_decision_media ON match_decision (media_id);
 ```
 
-托管文件布局:应用数据目录下 `media/<mediaId>.<ext>`,`relative_path` 存相对路径。缩略图 `thumbs/<mediaId>.jpg`(可重建,不进完整备份必需集)。
+托管文件布局:应用数据目录下 `media/<mediaId>.<ext>`,`relative_path` 存相对路径。缩略图 `thumbs/<mediaId>.jpg`(可重建)。
 
 ## M4 游记(td_m4_journal 拥有)
 
@@ -448,6 +448,9 @@ CREATE TABLE privacy_zone (
   updated_at INTEGER NOT NULL
 );
 
+-- 历史兼容(2026-10-02 起完整备份与整体恢复已取消):
+-- backup_record / restore_record 两张表及其历史行保留,当前流程不再写入;
+-- DDL 保持原样以维持数据库结构一致。
 CREATE TABLE backup_record (
   id TEXT PRIMARY KEY,
   plan_json TEXT NOT NULL,

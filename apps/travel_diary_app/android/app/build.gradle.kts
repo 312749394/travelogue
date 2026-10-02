@@ -50,6 +50,8 @@ android {
             // A store release needs a private signing key supplied by the publisher.
             // The debug key keeps local release verification installable.
             signingConfig = signingConfigs.getByName("debug")
+            // AMap loads Java classes and callbacks by name from native code.
+            proguardFiles("proguard-rules.pro")
         }
     }
 }

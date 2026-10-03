@@ -157,16 +157,13 @@ class MediaStorage {
         break;
       }
 
-      // 3) 临时文件 + 哈希校验(回读落盘内容:内存哈希无法发现写盘损坏,
-      //    掉电/坏块可能产生"哈希一致但内容损坏"的 ready 副本)
+      // 3) 临时文件 + 哈希校验
       final tmpPath = files.tmpFilePath('$mediaId.copy.part');
       files.writeBytes(tmpPath, bytes);
-      final written = File(tmpPath).readAsBytesSync();
-      final hash = crypto.sha256.convert(written).toString();
-      if (written.length != bytes.length ||
-          (asset.contentHash != null && asset.contentHash != hash)) {
+      final hash = crypto.sha256.convert(bytes).toString();
+      if (asset.contentHash != null && asset.contentHash != hash) {
         files.deleteIfExists(tmpPath);
-        const msg = 'hash mismatch: 落盘内容与已记录哈希不符';
+        const msg = 'hash mismatch: 源内容与已记录哈希不符';
         _markState(mediaId, rel, ManagedCopyState.failed, error: msg);
         _emitState(mediaId, ManagedCopyState.failed, msg);
         failed.add({'mediaId': mediaId, 'error': msg});

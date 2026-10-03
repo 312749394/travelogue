@@ -573,8 +573,7 @@ void main() {
               startUtc: t1000,
               endUtc: t1030,
               status: StepStatus.confirmed),
-          h.ctx(),
-          expectedSourceRevision: sg.sourceRevision);
+          h.ctx());
 
       h.m4.commands.trashStep(conf.step!.id, h.ctx());
       final exec = h.scheduleAndDrain(trip);

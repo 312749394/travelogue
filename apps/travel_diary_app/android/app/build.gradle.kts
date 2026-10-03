@@ -38,10 +38,7 @@ android {
         ndk {
             val abis = System.getenv("ANDROID_ABI_FILTERS")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: listOf("arm64-v8a")
-            // Flutter populates its supported ABI defaults before this block.
-            // Replace them so third-party libraries follow the selected target.
-            abiFilters.clear()
-            abiFilters.addAll(abis)
+            abiFilters += abis
         }
     }
 
@@ -50,8 +47,6 @@ android {
             // A store release needs a private signing key supplied by the publisher.
             // The debug key keeps local release verification installable.
             signingConfig = signingConfigs.getByName("debug")
-            // AMap loads Java classes and callbacks by name from native code.
-            proguardFiles("proguard-rules.pro")
         }
     }
 }

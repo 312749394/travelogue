@@ -49,12 +49,9 @@ class ExportFlow {
   }
 
   JobRef start(String previewId, CommandContext ctx) {
-    // 修复:接受 previewed 与 generating——进程在 generating 阶段被杀时
-    // 记录会停留 generating;活动任务由 dedupeKey 合并,终态任务重新入队,
-    // 记录不再永久卡死。
     final rows = adb.rows(
-        'SELECT * FROM export_record WHERE id = ? AND state IN (?, ?)',
-        [previewId, 'previewed', 'generating']);
+        'SELECT * FROM export_record WHERE id = ? AND state = ?',
+        [previewId, 'previewed']);
     if (rows.isEmpty) throw InvalidStateError('导出预览不存在或不能启动: $previewId');
     final tripId = rows.first['trip_id'] as String;
     adb.db.execute(
@@ -178,21 +175,6 @@ class ExportFlow {
       }
     }
     final previewId = newId('exp');
-    // 修复:预览时冻结足迹文本,生成期使用快照而非实时 step 内容,
-    // 避免预览与生成之间的编辑混进成品却沿用旧内容版本号(M5 文档 §75)。
-    final steps = <ExportStepSnapshot>[];
-    for (final id in stepIds) {
-      final rows = adb.rows(
-          'SELECT title, body, place_name_snapshot FROM step WHERE id = ? AND deleted_at IS NULL',
-          [id]);
-      if (rows.isEmpty) continue;
-      final r = rows.first;
-      steps.add(ExportStepSnapshot(
-          stepId: id,
-          title: dbText(r['title']),
-          body: dbText(r['body']),
-          place: dbText(r['place_name_snapshot'])));
-    }
     final value = ExportPreview(
         previewId: previewId,
         tripId: tripId,
@@ -200,7 +182,6 @@ class ExportFlow {
         format: format,
         contentRevision: stats.get(tripId).revision,
         stepIds: List.unmodifiable(stepIds),
-        steps: List.unmodifiable(steps),
         routeParts: routeParts,
         missingMediaIds: missing.toList()..sort(),
         privacy: privacy,
@@ -261,13 +242,17 @@ class ExportFlow {
       ..writeln(
           '<text x="64" y="150" font-size="22" fill="#59635d">内容版本 ${_xml(p.contentRevision)}</text>');
     var y = 230;
-    for (final s in p.steps) {
-      // 修复:使用预览时冻结的足迹文本快照,不再读实时 step——生成期间
-      // 的编辑不得混进成品却沿用旧内容版本号(M5 文档 §75)。
-      final title = s.title ?? s.place ?? '未命名足迹';
+    for (final stepId in p.stepIds) {
+      final rows = adb.rows(
+          'SELECT title, body, place_name_snapshot FROM step WHERE id = ?',
+          [stepId]);
+      if (rows.isEmpty) continue;
+      final r = rows.first;
+      final title =
+          dbText(r['title']) ?? dbText(r['place_name_snapshot']) ?? '未命名足迹';
       b.writeln(
           '<text x="64" y="$y" font-size="30" fill="#1f6b43">${_xml(title)}</text>');
-      final body = (s.body ?? '').replaceAll(RegExp(r'\s+'), ' ');
+      final body = (dbText(r['body']) ?? '').replaceAll(RegExp(r'\s+'), ' ');
       if (body.isNotEmpty) {
         b.writeln(
             '<text x="64" y="${y + 38}" font-size="20" fill="#333">${_xml(body.length > 70 ? '${body.substring(0, 70)}…' : body)}</text>');

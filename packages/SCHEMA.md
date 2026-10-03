@@ -220,7 +220,7 @@ CREATE TABLE pending_range (
 CREATE INDEX idx_pending_trip ON pending_range (trip_id, start_utc);
 ```
 
-## M3 媒体与匹配(td_m3_media 拥有;只读 M1 的 trip / raw_track_point / recording_gap 与 M2 的 analysis_run / stay / segment)
+## M3 媒体与匹配(td_m3_media 拥有;只读 M1 trip 与 M2 analysis_run / stay / segment)
 
 ```sql
 CREATE TABLE media_asset (
@@ -449,7 +449,7 @@ CREATE TABLE privacy_zone (
 );
 
 -- 历史兼容(2026-10-02 起完整备份与整体恢复已取消):
--- backup_record / restore_record 两张表及其历史行保留,当前流程不再写入;
+-- backup_record / restore_record 两张表及其历史行保留只读,不再有新流程写入;
 -- DDL 保持原样以维持数据库结构一致。
 CREATE TABLE backup_record (
   id TEXT PRIMARY KEY,
@@ -478,13 +478,9 @@ CREATE TABLE restore_record (
 | 包 | 允许直接 SQL 读(仅第一波) | 第二波起允许 import |
 |---|---|---|
 | td_m2_track | m1 的 raw_track_point / recording_gap / track_ingest_watermark / trip | td_m1_recording |
-| td_m3_media | m1 的 trip / raw_track_point / recording_gap; m2 的 analysis_run / stay / segment | td_m1_recording, td_m2_track |
+| td_m3_media | m1 的 trip; m2 的 analysis_run / stay / segment | td_m1_recording, td_m2_track |
 | td_m4_journal | — | m1—m3 全部 |
 | td_m5_map | — | m1—m4 全部 |
 | td_m6_data | — | m1—m5 全部 |
-
-> 2026-10-02 修订:td_m3_media 的匹配按时间/坐标核对原始轨迹与缺口,需要对
-> m1 的 raw_track_point 与 recording_gap 做只读访问(与 M2 同类只读,不写)。
-> 此前实现已如此读取但矩阵未登记,现按实际读写边界补记。
 
 任何包不得直接 UPDATE/DELETE 其他模块拥有的表;跨模块写一律通过该模块公开服务,并共享 `AppDatabase.transaction`(td_core 已支持嵌套)。

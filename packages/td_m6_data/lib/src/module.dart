@@ -67,31 +67,17 @@ class M6DataModule {
   void migrate({void Function(String owner, int version)? onApplied}) =>
       adb.migrate(onApplied: onApplied);
 
-  /// 升级兼容:在迁移后、任务恢复或调度前停用旧备份/整体恢复任务;幂等。
+  /// 升级兼容:停用旧版本遗留的备份/整体恢复任务(见 legacy_job_retirement)。
+  /// 必须在 migrate() 之后、任何任务恢复或调度之前调用一次;幂等。
+  /// 返回本次终结的遗留任务数。
   int retireLegacyJobs() => LegacyJobRetirement.retire(jobs);
 
-  /// 领取并执行一个待处理的 M6 永久删除任务。
-  /// 执行器抛错时先把本轮领取的任务转为失败重试(仍非终态才处理,
-  /// 执行器内部已自行 fail 的不重复),再原样上抛——否则按文档循环调用
-  /// 的嵌入方会把任务永久卡在 running。
   bool runOnePendingJob() {
     final job = jobs.claimNext(kind: TripDeletionFlow.jobKind);
     if (job != null) {
-      try {
-        tripDeletionFlow.execute(job);
-      } catch (error) {
-        _failIfActive(job.jobId, error);
-        rethrow;
-      }
+      tripDeletionFlow.execute(job);
       return true;
     }
     return false;
-  }
-
-  void _failIfActive(String jobId, Object error) {
-    final j = jobs.byId(jobId);
-    if (j != null && !j.isTerminal) {
-      jobs.fail(jobId, error.toString());
-    }
   }
 }

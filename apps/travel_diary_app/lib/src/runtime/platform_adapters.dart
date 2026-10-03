@@ -13,24 +13,6 @@ import 'package:td_m3_media/td_m3_media.dart';
 import 'location_sampling.dart';
 import 'diagnostic_log.dart';
 
-/// 系统权限的轻量入口:经原生通道请求,失败静默(不影响主流程)。
-class SystemPermissions {
-  static const MethodChannel _channel =
-      MethodChannel('travel_diary/permissions');
-
-  /// Android 13+ 请求 POST_NOTIFICATIONS:保证记录中的前台服务通知
-  /// 可见。不阻塞记录启动;请求失败只影响通知显示,不影响采集本身。
-  static Future<void> requestNotificationPermission() async {
-    try {
-      await _channel.invokeMethod<void>('requestNotificationPermission');
-    } on PlatformException {
-      // 原生侧异常:仅影响通知可见性,不影响采集。
-    } on MissingPluginException {
-      // 测试/无原生实现环境:无操作。
-    }
-  }
-}
-
 class FlutterLocationAdapter implements LocationAdapter {
   @override
   Future<LocationPermissionStatus> permissionStatus() async {

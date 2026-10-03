@@ -202,16 +202,12 @@ class Organizer {
   // confirmSuggestion
   // -------------------------------------------------------------------------
 
-  /// confirmSuggestion(suggestionId, edits, ctx, {required expectedSourceRevision})
-  ///   -> StepConfirmation。
-  /// [expectedSourceRevision] 必填(M4 文档 §4:确认时由调用方声明其看到的
-  /// 建议修订,Organizer 核对不一致即返回差异预览):省略即静默跳过校验,
-  /// 会把编辑期间被重算的建议按旧内容确认。建议无修订(历史数据)时传 null。
+  /// confirmSuggestion(suggestionId, edits, ctx) -> StepConfirmation。
   StepConfirmation confirmSuggestion(
     String suggestionId,
     StepContent edits,
     CommandContext ctx, {
-    required int? expectedSourceRevision,
+    int? expectedSourceRevision,
   }) {
     final suggestion = _requireSuggestion(suggestionId);
     store.requireLiveTrip(suggestion.tripId);

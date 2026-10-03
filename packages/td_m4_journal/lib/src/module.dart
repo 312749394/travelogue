@@ -69,21 +69,10 @@ class M4JournalModule {
   /// 领取并执行一个待处理的 M4 任务(m4_suggest)。
   /// 返回是否执行了任务;供应用层任务运行器循环调用。
   /// 提交前执行器自行复核取消标记(A14)。
-  /// 执行器抛错时先把本轮领取的任务转为失败重试(仍在 running 才处理,
-  /// 执行器内部已自行 fail 的不重复),再原样上抛——否则按文档循环调用
-  /// 的嵌入方会把任务永久卡在 running。
   bool runOnePendingJob() {
     final job = jobs.claimNext(kind: m4SuggestJobKind);
     if (job == null) return false;
-    try {
-      engine.executeJob(job.jobId);
-    } catch (error) {
-      final j = jobs.byId(job.jobId);
-      if (j != null && !j.isTerminal) {
-        jobs.fail(job.jobId, error.toString());
-      }
-      rethrow;
-    }
+    engine.executeJob(job.jobId);
     return true;
   }
 }

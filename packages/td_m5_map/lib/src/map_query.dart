@@ -171,23 +171,9 @@ class MapQuery {
         "SELECT COUNT(*) AS c FROM job WHERE trip_id = ? AND kind = 'm2_analyze' "
         "AND state IN ('queued','running','waiting')",
         [tripId]);
-    // 修复:场景输出包含缺口与 pending 建议标记,其变化(新增/关闭缺口、
-    // 建议重算 source_revision 递增)不碰旅行修订/水位/停留数,旧公式下
-    // 携带旧 revision 的客户端会漏刷新。
-    final gapRev = adb.rows(
-        "SELECT COUNT(*) AS c, COALESCE(MAX(updated_at), 0) AS u "
-        "FROM recording_gap WHERE trip_id = ?",
-        [tripId]).first;
-    final suggRev = adb.rows(
-        "SELECT COUNT(*) AS c, COALESCE(MAX(source_revision), 0) AS r "
-        "FROM step_suggestion WHERE trip_id = ? AND status = 'pending' "
-        "AND suggested_lat IS NOT NULL AND suggested_lng IS NOT NULL",
-        [tripId]).first;
     final sceneRevision =
         '${dbInt(trip.first['revision']) ?? 0}:${runId ?? 'none'}:${_stepRevision(tripId)}'
-        ':raw$rawWatermark:stay$stayCount'
-        ':gap${dbInt(gapRev['c'])}:${dbInt(gapRev['u'])}'
-        ':sug${dbInt(suggRev['c'])}:${dbInt(suggRev['r'])}';
+        ':raw$rawWatermark:stay$stayCount';
     if (revision != null && revision != sceneRevision) {
       throw ConflictError(0, '地图内容版本已变化');
     }

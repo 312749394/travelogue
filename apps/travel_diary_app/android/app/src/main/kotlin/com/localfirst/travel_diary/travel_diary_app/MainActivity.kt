@@ -1,20 +1,15 @@
 package com.localfirst.travel_diary.travel_diary_app
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Color
-import android.os.Build
-import android.util.Log
 import com.amap.api.maps.model.BitmapDescriptor
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
-import androidx.core.app.ActivityCompat
 import com.amap.api.maps.AMap
 import com.amap.api.maps.CameraUpdateFactory
 import com.amap.api.maps.CoordinateConverter
@@ -35,8 +30,6 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
-
-private const val TAG = "TravelDiaryMap"
 
 class MainActivity : FlutterActivity() {
     private val activeMaps = mutableSetOf<TravelMapView>()
@@ -74,27 +67,6 @@ class MainActivity : FlutterActivity() {
                 "openPrivacyPolicy" -> {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://lbs.amap.com/pages/privacy/")))
                     result.success(null)
-                }
-                else -> result.notImplemented()
-            }
-        }
-        MethodChannel(messenger, "travel_diary/permissions").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "requestNotificationPermission" -> {
-                    // Android 13+:前台服务通知需要运行时通知权限;结果不
-                    // 阻塞记录启动,失败只影响通知可见性。
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ActivityCompat.checkSelfPermission(
-                            this, Manifest.permission.POST_NOTIFICATIONS,
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        ActivityCompat.requestPermissions(
-                            this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3001,
-                        )
-                        result.success("requested")
-                    } else {
-                        result.success("granted")
-                    }
                 }
                 else -> result.notImplemented()
             }
@@ -140,8 +112,6 @@ class MainActivity : FlutterActivity() {
     ) : PlatformView {
         private val mapView = TextureMapView(context)
         private val channel = MethodChannel(messenger, "travel_diary/amap_route_map_$viewId")
-        // 坐标转换器复用:同一视图内每个点共用一个实例,转换前重新设置坐标。
-        private val coordinateConverter = CoordinateConverter(this@MainActivity)
         private val map: AMap
         private var disposed = false
         private var loaded = false
@@ -338,17 +308,8 @@ class MainActivity : FlutterActivity() {
             val lng = (pair[1] as? Number)?.toDouble() ?: return null
             if (!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
             val source = LatLng(lat, lng)
-            // 转换失败(异常或 null)回退原始 GPS 点时记日志:中国境内回退
-            // 会与底图偏移数百米,静默降级难以排查。
-            return try {
-                coordinateConverter.from(CoordinateConverter.CoordType.GPS)
-                    .coord(source).convert()
-            } catch (e: Exception) {
-                Log.w(TAG, "coordinate convert failed; using raw GPS point", e)
-                source
-            } ?: source.also {
-                Log.w(TAG, "coordinate convert returned null; using raw GPS point")
-            }
+            return CoordinateConverter(this@MainActivity).from(CoordinateConverter.CoordType.GPS)
+                .coord(source).convert() ?: source
         }
 
         private fun fitCamera() {

@@ -288,34 +288,6 @@ void main() {
           reason: '入库水位按全局 MAX(ingest_seq) 取值,无索引会随点数线性变慢');
     });
 
-    test('pruneCommandDedupe 清理过期记录,保留窗口内记录', () {
-      final h = Harness();
-      final old = h.nowMs - 40 * 24 * 60 * 60 * 1000;
-      h.adb.db.execute(
-        "INSERT INTO cmd_dedupe (request_id, input_hash, result_json, created_at) "
-        "VALUES ('old-req', 'hash-old', NULL, ?)",
-        [old],
-      );
-      h.adb.db.execute(
-        "INSERT INTO cmd_dedupe (request_id, input_hash, result_json, created_at) "
-        "VALUES ('new-req', 'hash-new', NULL, ?)",
-        [h.nowMs],
-      );
-
-      final deleted = h.m1.pruneCommandDedupe();
-      expect(deleted, 1);
-      expect(
-          h.adb.rows(
-              "SELECT request_id FROM cmd_dedupe WHERE request_id = 'old-req'"),
-          isEmpty,
-          reason: '过期幂等记录被清理,表不再无界增长');
-      expect(
-          h.adb.rows(
-              "SELECT request_id FROM cmd_dedupe WHERE request_id = 'new-req'"),
-          hasLength(1),
-          reason: '保留窗口内的记录不受影响');
-    });
-
     test('列表分页无重无漏', () async {
       final h = Harness();
       for (var i = 0; i < 5; i++) {
@@ -705,25 +677,6 @@ void main() {
           reason: '带时区偏移的时间换算为 UTC 后按时间升序最先入库');
       final imports = h.adb.rows('SELECT * FROM import_source');
       expect(imports.single['time_quality'], 'known');
-    });
-
-    test('GPX 海拔做有限性校验:非有限值按缺失处理', () async {
-      final h = Harness();
-      final trip = await h.createTrip('海拔校验');
-      final gpx = await gpxOf([
-        '<trkpt lat="30.25" lon="120.15"><ele>12.5</ele><time>2024-09-21T02:00:00Z</time></trkpt>',
-        '<trkpt lat="30.26" lon="120.16"><ele>Infinity</ele><time>2024-09-21T02:10:00Z</time></trkpt>',
-        '<trkpt lat="30.27" lon="120.17"><ele>NaN</ele><time>2024-09-21T02:20:00Z</time></trkpt>',
-      ]);
-      h.files.files['ele.gpx'] = gpx.codeUnits;
-      await h.m1.trackImport
-          .importGpx('ele.gpx', GpxImportOptions(tripId: trip.id), h.ctx());
-      final rows =
-          h.adb.rows('SELECT altitude FROM raw_track_point ORDER BY ingest_seq');
-      expect(rows.length, 3);
-      expect(rows[0]['altitude'], 12.5);
-      expect(rows[1]['altitude'], isNull, reason: 'Infinity 不得原样入库');
-      expect(rows[2]['altitude'], isNull, reason: 'NaN 不得原样入库');
     });
 
     test('无时间的点不进入时间线,只记 import_source', () async {

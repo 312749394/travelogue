@@ -963,7 +963,7 @@ void main() {
       final issueItems =
           page.items.where((i) => i.type == 'track_issue').toList();
       expect(issueItems, hasLength(1));
-      expect(issueItems.first.reason, contains('teleport'));
+      expect(issueItems.first.reason, '这段位置跳得太远，不像是走过去的');
 
       final sgItems =
           page.items.where((i) => i.type == 'suggestion').toList();

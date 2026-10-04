@@ -172,9 +172,9 @@ class _ReviewCard extends StatelessWidget {
         ? null
         : StepSuggestion.fromRow(suggestion.first).suggestedPlace;
     final title = switch (item.type) {
-      'suggestion' => suggestedPlace ?? '发现一处停留',
+      'suggestion' => suggestedPlace ?? '在这儿停过一会儿',
       'media_match' => '照片地点待确认',
-      _ => '路线需要检查',
+      _ => '路线有点问题',
     };
     final icon = switch (item.type) {
       'suggestion' => Icons.location_on_rounded,
@@ -242,7 +242,7 @@ class _ReviewCard extends StatelessWidget {
                 ],
               )
             else
-              const Text('原始轨迹已保留，可在地图中检查异常区间。'),
+              const Text('原始记录都还在，可以在地图上看。'),
           ],
         ),
       ),

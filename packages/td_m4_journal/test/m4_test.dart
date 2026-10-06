@@ -573,7 +573,8 @@ void main() {
               startUtc: t1000,
               endUtc: t1030,
               status: StepStatus.confirmed),
-          h.ctx());
+          h.ctx(),
+          expectedSourceRevision: sg.sourceRevision);
 
       h.m4.commands.trashStep(conf.step!.id, h.ctx());
       final exec = h.scheduleAndDrain(trip);
@@ -962,7 +963,7 @@ void main() {
       final issueItems =
           page.items.where((i) => i.type == 'track_issue').toList();
       expect(issueItems, hasLength(1));
-      expect(issueItems.first.reason, contains('teleport'));
+      expect(issueItems.first.reason, '这段位置跳得太远，不像是走过去的');
 
       final sgItems =
           page.items.where((i) => i.type == 'suggestion').toList();

@@ -524,6 +524,72 @@ void main() {
       expect(h.m3.storage.stateOf(media.id), ManagedCopyState.failed);
     });
 
+    test('复制落盘内容回读校验:写盘损坏按失败处理,不产生损坏 ready 副本', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.newTrip('杭州慢游');
+      final t = day + 10 * 60 * minute;
+      h.photos.addAsset('a1', capturedAtUtc: t);
+      h.m3.index.scan(tripId: trip, ctx: h.ctx());
+      h.drainJobs();
+      final media = h.m3.query.list(MediaFilter(tripId: trip)).items.first;
+
+      // 写盘损坏注入:落盘字节与源不一致(模拟掉电/坏块导致的写盘损坏)。
+      final storage = MediaStorage(
+        adb: h.adb,
+        jobs: h.m3.jobs,
+        bus: h.bus,
+        adapter: h.photos,
+        files: _CorruptingFiles(h.tempRoot.path),
+        clock: () => h.nowMs,
+        cloudFetchAllowed: false,
+      );
+      storage.ensureManagedCopy([media.id]);
+      final job = h.m3.jobs.claimNext(kind: MediaStorage.jobKind)!;
+      final result = storage.executeCopy(job);
+
+      expect(result.failed, hasLength(1));
+      expect(result.ready, isEmpty);
+      expect(h.m3.storage.stateOf(media.id), ManagedCopyState.failed);
+      expect(h.m3.storage.managedBy(media.id)!.error, contains('hash mismatch'),
+          reason: '回读哈希必须基于落盘内容,内存哈希发现不了写盘损坏');
+      expect(
+          File(h.m3.files.mediaFilePath('media/${media.id}.jpg')).existsSync(),
+          isFalse,
+          reason: '损坏副本不得被移动为 ready');
+    });
+
+    test('recover 重排的条目经 ensureManagedCopy 续传至 ready', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.newTrip('杭州慢游');
+      final t = day + 10 * 60 * minute;
+      h.photos.addAsset('a1', capturedAtUtc: t);
+      h.m3.index.scan(tripId: trip, ctx: h.ctx());
+      h.drainJobs();
+      final media = h.m3.query.list(MediaFilter(tripId: trip)).items.first;
+      // 托管副本是惰性创建的:先建立 ready 副本。
+      h.m3.storage.ensureManagedCopy([media.id]);
+      h.drainJobs();
+      expect(h.m3.storage.stateOf(media.id), ManagedCopyState.ready);
+
+      // 模拟复制中断:状态 copying、文件未落位。
+      h.adb.db.execute(
+          "UPDATE managed_media SET copy_state = 'copying' WHERE media_id = ?",
+          [media.id]);
+      File(h.m3.files.mediaFilePath('media/${media.id}.jpg')).deleteSync();
+
+      final report = h.m3.storage.recoverCopyIntegrity();
+      expect(report.resetToQueued, [media.id]);
+      // 接线语义:重排条目续传复制任务(与 AppRuntime.bootstrap 一致)。
+      h.m3.storage.ensureManagedCopy(report.resetToQueued);
+      h.drainJobs();
+      expect(h.m3.storage.stateOf(media.id), ManagedCopyState.ready);
+      expect(
+          File(h.m3.files.mediaFilePath('media/${media.id}.jpg')).existsSync(),
+          isTrue);
+    });
+
     test('执行中取消:提交前复核,未完成条目不假报成功(A14 语义)', () {
       final h = Harness();
       addTearDown(h.dispose);
@@ -858,3 +924,15 @@ void setAvailability(Harness h, String mediaId, MediaAvailability a) {
 }
 
 String _sha256Of(List<int> bytes) => crypto.sha256.convert(bytes).toString();
+
+/// 写盘损坏注入:writeBytes 落盘的字节与源不一致(模拟掉电/坏块)。
+class _CorruptingFiles extends ManagedFiles {
+  _CorruptingFiles(super.rootDir);
+
+  @override
+  void writeBytes(String path, List<int> bytes) {
+    final corrupted = List<int>.of(bytes);
+    if (corrupted.isNotEmpty) corrupted[0] ^= 0xFF;
+    super.writeBytes(path, corrupted);
+  }
+}

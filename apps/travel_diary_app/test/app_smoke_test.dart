@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:td_core/td_core.dart';
 import 'package:td_m2_track/td_m2_track.dart' as m2;
+import 'package:td_m6_data/td_m6_data.dart';
 import 'package:travel_diary_app/src/app.dart';
 import 'package:travel_diary_app/src/runtime/app_runtime.dart';
 import 'package:travel_diary_app/src/runtime/app_scope.dart';
@@ -139,7 +140,8 @@ void main() {
   });
 
   test('延迟分析任务到期后自动执行', () async {
-    final directory = Directory.systemTemp.createTempSync('travel-diary-delay-');
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-delay-');
     final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
     try {
       final trip = await runtime.createTrip('延迟任务', startRecording: false);
@@ -163,7 +165,8 @@ void main() {
   });
 
   test('执行器抛异常后任务不会卡在 running', () async {
-    final directory = Directory.systemTemp.createTempSync('travel-diary-error-');
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-error-');
     final runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
     try {
       final job = runtime.m2Module.jobs.enqueue(
@@ -179,19 +182,110 @@ void main() {
     }
   });
 
+  test('升级重启停用旧备份恢复任务,保留历史记录与文件', () async {
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-retire-');
+    var runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+    try {
+      final trip = await runtime.createTrip('升级保留旅行', startRecording: false);
+      final settings = runtime.m6.settingsQuery.snapshot();
+      runtime.m6.settingsCommands.update(
+        {'units': 'imperial'},
+        CommandContext(
+            requestId: newId('test'),
+            expectedRevision: settings.revision),
+      );
+      final oldJobs = <String>[];
+      for (final kind in LegacyJobRetirement.retiredKinds) {
+        for (final state in [
+          JobState.running,
+          JobState.waiting,
+          JobState.queued
+        ]) {
+          final job = runtime.m6.jobs.enqueue(
+            kind: kind,
+            dedupeKey: '$kind:${state.name}',
+          );
+          if (state != JobState.queued) {
+            runtime.m6.jobs.claimNext(kind: kind);
+            if (state == JobState.waiting) {
+              runtime.m6.jobs.waitFor(
+                  job.jobId, DateTime.now().millisecondsSinceEpoch + 60000);
+            }
+          }
+          expect(runtime.m6.jobs.byId(job.jobId)!.state, state);
+          oldJobs.add(job.jobId);
+        }
+      }
+      runtime.database.db.execute("""
+        INSERT INTO backup_record (id, plan_json, state, created_at, updated_at)
+        VALUES ('legacy-backup', '{}', 'succeeded', 1, 1)
+      """);
+      runtime.database.db.execute("""
+        INSERT INTO restore_record
+          (id, backup_file, plan_json, state, created_at, updated_at)
+        VALUES ('legacy-restore', 'legacy.zip', '{}', 'failed', 1, 1)
+      """);
+      final legacyFiles = [
+        File('${directory.path}/backups/legacy.zip'),
+        File('${directory.path}/m6_work/legacy.part'),
+      ];
+      for (final file in legacyFiles) {
+        file.parent.createSync(recursive: true);
+        file.writeAsBytesSync([1, 2, 3]);
+      }
+      runtime.dispose();
+      runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
+
+      for (final id in oldJobs) {
+        final job = runtime.m6.jobs.byId(id)!;
+        expect(job.state, JobState.cancelled);
+        expect(job.cancelRequested, isTrue);
+        expect(job.nextRunAtMs, isNull);
+        expect(job.lastError, LegacyJobRetirement.reasonCode);
+      }
+      expect(runtime.m6.retireLegacyJobs(), 0);
+      expect(runtime.m1.tripQuery.get(trip!.id).trip.title, '升级保留旅行');
+      expect(runtime.m6.settingsQuery.snapshot().values['units'], 'imperial');
+      expect(
+          runtime.database
+              .rows('SELECT state FROM backup_record')
+              .single['state'],
+          'succeeded');
+      expect(
+          runtime.database
+              .rows('SELECT state FROM restore_record')
+              .single['state'],
+          'failed');
+      runtime.m6.storageCommands.clearRebuildableCache(CacheScope.all,
+          CommandContext(requestId: newId('test')));
+      for (final file in legacyFiles) {
+        expect(file.readAsBytesSync(), [1, 2, 3]);
+      }
+    } finally {
+      runtime.dispose();
+      directory.deleteSync(recursive: true);
+    }
+  });
+
   test('重启时回收上次进程留下的 running 任务', () async {
-    final directory = Directory.systemTemp.createTempSync('travel-diary-restart-');
+    final directory =
+        Directory.systemTemp.createTempSync('travel-diary-restart-');
     var runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
     try {
       final job = runtime.m2Module.jobs.enqueue(
         kind: m2.AnalysisEngine.jobKind,
         dedupeKey: 'interrupted-m2-job',
       );
-      expect(runtime.m2Module.jobs.claimNext(kind: m2.AnalysisEngine.jobKind)?.jobId,
+      expect(
+          runtime.m2Module.jobs
+              .claimNext(kind: m2.AnalysisEngine.jobKind)
+              ?.jobId,
           job.jobId);
       runtime.dispose();
       runtime = await AppRuntime.bootstrap(dataRootPath: directory.path);
-      expect(runtime.m2Module.jobs.byId(job.jobId)?.state, isNot(JobState.running));
+      expect(runtime.m2Module.jobs.byId(job.jobId)?.state,
+          isNot(JobState.running));
     } finally {
       runtime.dispose();
       directory.deleteSync(recursive: true);

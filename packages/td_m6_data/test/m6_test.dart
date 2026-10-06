@@ -75,8 +75,8 @@ void main() {
   group('备份与恢复退役兼容', () {
     /// 用指定 kind 和状态种一颗"旧版本遗留任务"。
     Job seedLegacyJob(Harness h, String kind, JobState target) {
-      final job = h.m6.jobs.enqueue(
-          kind: kind, dedupeKey: '$kind-${newId('seed')}');
+      final job =
+          h.m6.jobs.enqueue(kind: kind, dedupeKey: '$kind-${newId('seed')}');
       switch (target) {
         case JobState.queued:
           return job;
@@ -195,8 +195,8 @@ void main() {
           'SELECT * FROM backup_record WHERE id = ?', ['backup-old-1']).single;
       expect(backupRow['plan_json'], planJson);
       expect(backupRow['state'], 'succeeded', reason: '历史行状态不被重写');
-      final restoreRow = h.adb.rows(
-          'SELECT * FROM restore_record WHERE id = ?', ['restore-old-1']).single;
+      final restoreRow = h.adb.rows('SELECT * FROM restore_record WHERE id = ?',
+          ['restore-old-1']).single;
       expect(restoreRow['plan_json'], restorePlanJson);
       expect(restoreRow['state'], 'failed', reason: '历史行状态不被重写');
     });
@@ -205,14 +205,12 @@ void main() {
       final h = Harness();
       addTearDown(h.dispose);
       expect(
-          Directory(
-                  '${h.dataRoot.path}${Platform.pathSeparator}m6_work')
+          Directory('${h.dataRoot.path}${Platform.pathSeparator}m6_work')
               .existsSync(),
           isFalse,
           reason: '旧版会创建 m6_work,新版不再创建');
       expect(
-          Directory(
-                  '${h.dataRoot.path}${Platform.pathSeparator}backups')
+          Directory('${h.dataRoot.path}${Platform.pathSeparator}backups')
               .existsSync(),
           isFalse,
           reason: '旧版运行时创建 backups,新版不再创建');
@@ -222,14 +220,50 @@ void main() {
       final h = Harness();
       addTearDown(h.dispose);
       final legacy = seedLegacyJob(h, 'm6_backup', JobState.queued);
-      expect(h.m6.runOnePendingJob(), isFalse,
-          reason: 'runner 已删除备份/恢复执行分支');
+      expect(h.m6.runOnePendingJob(), isFalse, reason: 'runner 已删除备份/恢复执行分支');
       expect(h.m6.jobs.byId(legacy.jobId)!.state, JobState.queued,
           reason: '旧任务不被 runner 认领,留待启动退役处理');
     });
   });
 
   group('删除协调', () {
+    test('永久删除执行器抛错时任务转为等待重试,不残留 running', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final job = h.m6.jobs.enqueue(
+        kind: TripDeletionFlow.jobKind,
+        dedupeKey: 'm6_purge:bad-payload',
+        payload: '{not json',
+      );
+
+      expect(() => h.m6.runOnePendingJob(), throwsFormatException);
+      final failed = h.m6.jobs.byId(job.jobId)!;
+      expect(failed.state, JobState.waiting);
+      expect(failed.lastError, isNotEmpty);
+      expect(failed.attempts, 1);
+      expect(failed.nextRunAtMs, greaterThan(h.nowMs));
+    });
+
+    test('永久删除执行器已经终结失败时,不再重复处理', () {
+      final h = Harness();
+      addTearDown(h.dispose);
+      final trip = h.trip();
+      final job = h.m6.jobs.enqueue(
+        kind: TripDeletionFlow.jobKind,
+        dedupeKey: 'm6_purge:live-trip',
+        tripId: trip,
+        payload: '{"tripId":"$trip"}',
+      );
+
+      expect(() => h.m6.runOnePendingJob(), throwsA(isA<InvalidStateError>()));
+      final failed = h.m6.jobs.byId(job.jobId)!;
+      expect(failed.state, JobState.failed);
+      expect(failed.lastError, '旅行不在回收站');
+      expect(failed.attempts, 1);
+      expect(
+          h.adb.rows('SELECT id FROM trip WHERE id = ?', [trip]), isNotEmpty);
+    });
+
     test('永久删除保留其他旅行共享媒体，最后一个引用删除后再清理', () async {
       final h = Harness();
       addTearDown(h.dispose);
@@ -287,8 +321,8 @@ void main() {
       expect(h.m6.runOnePendingJob(), isTrue);
       expect(h.adb.rows('SELECT id FROM trip WHERE id = ?', [trip]), isEmpty);
       expect(
-          h.adb.rows('SELECT id FROM recording_session WHERE trip_id = ?',
-              [trip]),
+          h.adb.rows(
+              'SELECT id FROM recording_session WHERE trip_id = ?', [trip]),
           isEmpty);
       expect(h.adb.rows('SELECT id FROM media_asset WHERE id = ?', [media]),
           isEmpty);
@@ -316,7 +350,8 @@ void main() {
     test('缓存目录不存在时清理不报错，存储统计正常返回', () {
       final h = Harness();
       addTearDown(h.dispose);
-      final clean = h.m6.storageCommands.clearRebuildableCache(CacheScope.all, h.ctx());
+      final clean =
+          h.m6.storageCommands.clearRebuildableCache(CacheScope.all, h.ctx());
       expect(clean.removedFiles, 0);
       expect(clean.freedBytes, 0);
 
@@ -383,11 +418,13 @@ void main() {
           throwsA(isA<InvalidStateError>()));
 
       await h.m6.tripDeletionFlow.trash(tripId, h.ctx());
-      final trashed = h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
+      final trashed =
+          h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
       expect(trashed.first['deleted_at'], isNotNull);
 
       await h.m6.tripDeletionFlow.restore(tripId, h.ctx());
-      final restored = h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
+      final restored =
+          h.adb.rows('SELECT deleted_at FROM trip WHERE id = ?', [tripId]);
       expect(restored.first['deleted_at'], isNull);
     });
   });

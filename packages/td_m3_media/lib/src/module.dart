@@ -74,18 +74,29 @@ class M3MediaModule {
   /// 领取并执行一个待处理的 M3 任务(scan / copy / match)。
   /// 返回是否执行了任务;供应用层任务运行器循环调用。
   /// 提交前各执行器自行复核取消标记(A14)。
+  /// 执行器抛错时先把本轮领取的任务转为失败重试(仍非终态才处理,
+  /// 执行器内部已自行 fail 的不重复),再原样上抛——否则按文档循环调用
+  /// 的嵌入方会把任务永久卡在 running。
   bool runOnePendingJob() {
     final job = jobs.claimNext(kind: MediaIndex.jobKind) ??
         jobs.claimNext(kind: MediaStorage.jobKind) ??
         jobs.claimNext(kind: MediaMatching.jobKind);
     if (job == null) return false;
-    switch (job.kind) {
-      case MediaIndex.jobKind:
-        index.executeScan(job);
-      case MediaStorage.jobKind:
-        storage.executeCopy(job);
-      case MediaMatching.jobKind:
-        matching.executeMatch(job);
+    try {
+      switch (job.kind) {
+        case MediaIndex.jobKind:
+          index.executeScan(job);
+        case MediaStorage.jobKind:
+          storage.executeCopy(job);
+        case MediaMatching.jobKind:
+          matching.executeMatch(job);
+      }
+    } catch (error) {
+      final j = jobs.byId(job.jobId);
+      if (j != null && !j.isTerminal) {
+        jobs.fail(job.jobId, error.toString());
+      }
+      rethrow;
     }
     return true;
   }

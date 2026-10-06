@@ -72,4 +72,13 @@ class M1RecordingModule {
   /// 应用所有未执行迁移(启动时调用一次)。
   void migrate({void Function(String owner, int version)? onApplied}) =>
       adb.migrate(onApplied: onApplied);
+
+  /// 清理过期的命令幂等记录,返回删除行数。cmd_dedupe 按轨迹批次累积
+  /// 完整 ack JSON,无界增长;幂等重试窗口(同 request_id 的客户端重试)
+  /// 远短于保留期,过期行可安全删除。建议启动时调用一次。
+  int pruneCommandDedupe({Duration retention = const Duration(days: 30)}) {
+    final cutoff = now() - retention.inMilliseconds;
+    adb.db.execute('DELETE FROM cmd_dedupe WHERE created_at < ?', [cutoff]);
+    return adb.db.updatedRows;
+  }
 }

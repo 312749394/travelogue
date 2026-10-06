@@ -3,6 +3,7 @@ import 'package:td_m4_journal/td_m4_journal.dart';
 
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
+import '../widgets/media_thumbnail.dart';
 import '../widgets/ui_components.dart';
 
 enum _Filter { all, places, photos, route }
@@ -154,10 +155,53 @@ class _EmptyReview extends StatelessWidget {
       );
 }
 
+/// "10月3日 15:56" 式时间。
+String _mdHm(int utcMs) {
+  final d = DateTime.fromMillisecondsSinceEpoch(utcMs).toLocal();
+  final hm =
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  return '${d.month}月${d.day}日 $hm';
+}
+
+/// 时间区间："10月3日 15:56–16:40"；跨天则两端都带日期。
+String _rangeLabel(int? startUtc, int? endUtc) {
+  if (startUtc == null && endUtc == null) return '';
+  if (startUtc == null) return _mdHm(endUtc!);
+  if (endUtc == null) return '${_mdHm(startUtc)}开始';
+  final s = DateTime.fromMillisecondsSinceEpoch(startUtc).toLocal();
+  final e = DateTime.fromMillisecondsSinceEpoch(endUtc).toLocal();
+  final sameDay = s.year == e.year && s.month == e.month && s.day == e.day;
+  final endHm =
+      '${e.hour.toString().padLeft(2, '0')}:${e.minute.toString().padLeft(2, '0')}';
+  return sameDay
+      ? '${_mdHm(startUtc)}–$endHm'
+      : '${_mdHm(startUtc)}–${_mdHm(endUtc)}';
+}
+
+/// 停留上下文："10月3日 15:56–16:40 · 停留约44分钟"。
+String _stayContext(StepSuggestion? sg) {
+  if (sg == null) return '';
+  final when = _rangeLabel(sg.suggestedStartUtc, sg.suggestedEndUtc);
+  final parts = <String>[];
+  if (when.isNotEmpty) parts.add(when);
+  final start = sg.suggestedStartUtc;
+  final end = sg.suggestedEndUtc;
+  if (start != null && end != null) {
+    final mins = (end - start) ~/ 60000;
+    if (mins >= 1) {
+      parts.add(mins < 60
+          ? '停留约$mins分钟'
+          : (mins % 60 == 0
+              ? '停留约${mins ~/ 60}小时'
+              : '停留约${mins ~/ 60}小时${mins % 60}分钟'));
+    }
+  }
+  return parts.join(' · ');
+}
+
 class _ReviewCard extends StatelessWidget {
   final ReviewQueueItem item;
   const _ReviewCard({required this.item});
-
   @override
   Widget build(BuildContext context) {
     final runtime = AppScope.of(context);
@@ -168,19 +212,30 @@ class _ReviewCard extends StatelessWidget {
             [sourceId],
           )
         : const <Map<String, Object?>>[];
-    final suggestedPlace = suggestion.isEmpty
-        ? null
-        : StepSuggestion.fromRow(suggestion.first).suggestedPlace;
+    final sg =
+        suggestion.isEmpty ? null : StepSuggestion.fromRow(suggestion.first);
+    final suggestedPlace = sg?.suggestedPlace;
     final title = switch (item.type) {
-      'suggestion' => suggestedPlace ?? '发现一处停留',
+      'suggestion' => suggestedPlace ?? '在这儿停过一会儿',
       'media_match' => '照片地点待确认',
-      _ => '路线需要检查',
+      _ => '路线有点问题',
     };
     final icon = switch (item.type) {
       'suggestion' => Icons.location_on_rounded,
       'media_match' => Icons.photo_outlined,
       _ => Icons.route_rounded,
     };
+    // 上下文行：让用户一眼知道这条在说哪件事（何时/哪张照片/哪段时间）。
+    final String? contextLine = switch (item.type) {
+      'suggestion' => _stayContext(sg),
+      'media_match' => null,
+      _ => _rangeLabel(
+          item.payload['rangeStartUtc'] as int?,
+          item.payload['rangeEndUtc'] as int?,
+        ),
+    };
+    final contextLineText =
+        (contextLine == null || contextLine.isEmpty) ? null : contextLine;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.md),
@@ -199,6 +254,30 @@ class _ReviewCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
+            if (contextLineText != null) ...[
+              Text(
+                contextLineText,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: AppSpace.xs),
+            ],
+            if (item.type == 'media_match') ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: SizedBox(
+                  height: 140,
+                  width: double.infinity,
+                  child: MediaThumbnail(
+                    mediaId: sourceId,
+                    fit: BoxFit.cover,
+                    cacheWidth: 480,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+            ],
             Text(item.reason),
             const SizedBox(height: AppSpace.md),
             if (item.type == 'suggestion')
@@ -242,7 +321,7 @@ class _ReviewCard extends StatelessWidget {
                 ],
               )
             else
-              const Text('原始轨迹已保留，可在地图中检查异常区间。'),
+              const Text('原始记录都还在，可以在地图上看。'),
           ],
         ),
       ),

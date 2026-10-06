@@ -647,6 +647,15 @@ class OrganizerQuery {
     return Page(items, nextCursor: nextCursor, revision: items.length);
   }
 
+  /// 路线问题的原因说明：用户语言，不用代码术语。
+  String _trackIssueReason(String? kind) => switch (kind) {
+        'duplicate' => '这段路线有重复的定位点',
+        'teleport' => '这段位置跳得太远，不像是走过去的',
+        'low_accuracy' => '这段定位不太准',
+        'gap_suspect' => '这段中间缺了一块记录',
+        _ => '这段路线有点问题',
+      };
+
   ReviewQueueItem _itemOf(Map<String, Object?> r) {
     final code = r['t'] as String;
     final eid = r['eid'] as String;
@@ -655,7 +664,7 @@ class OrganizerQuery {
         return ReviewQueueItem(
           id: 'sg:$eid',
           type: 'suggestion',
-          reason: '停留达到阈值,建议生成足迹',
+          reason: '在这里停了一阵子，要记成一条足迹吗？',
           payload: r['d1'] == null
               ? const {}
               : (jsonDecode(r['d1'] as String) as Map).cast<String, Object?>(),
@@ -670,7 +679,7 @@ class OrganizerQuery {
         return ReviewQueueItem(
           id: 'md:$eid',
           type: 'media_match',
-          reason: '照片候选被拒或低置信,待人工决定',
+          reason: '这几张照片的时间或地点对不上，你来确认一下',
           payload: {
             'mediaId': eid,
             'timeStatus': r['d1'],
@@ -685,7 +694,7 @@ class OrganizerQuery {
         return ReviewQueueItem(
           id: 'ti:$eid',
           type: 'track_issue',
-          reason: '轨迹异常待处理: ${r['d1']}',
+          reason: _trackIssueReason(r['d1'] as String?),
           payload: {
             'issueId': eid,
             'kind': r['d1'],

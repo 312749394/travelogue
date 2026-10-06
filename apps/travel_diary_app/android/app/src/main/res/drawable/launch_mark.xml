@@ -1,22 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="88dp"
-    android:height="88dp"
-    android:viewportWidth="88"
-    android:viewportHeight="88">
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- 印章底：赭石红圆 -->
     <path
-        android:fillColor="#B4552D"
-        android:pathData="M44,0 C68.3,0 88,19.7 88,44 C88,68.3 68.3,88 44,88 C19.7,88 0,68.3 0,44 C0,19.7 19.7,0 44,0 Z" />
+        android:fillColor="#CD5139"
+        android:pathData="M48,8 C71.2,8 90,26.8 90,50 C90,73.2 71.2,92 48,92 C24.8,92 6,73.2 6,50 C6,26.8 24.8,8 48,8 Z" />
+    <!-- 蜿蜒路线 -->
     <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
+        android:fillColor="#00000000"
+        android:strokeColor="#F6E8CB"
+        android:strokeWidth="5.5"
         android:strokeLineCap="round"
-        android:pathData="M27,57 C36,54 37,31 48,31 C57,31 56,51 65,43" />
+        android:pathData="M30,76 C44,70 34,60 48,55 C62,50 52,42 60,37" />
+    <!-- 路线上的途经点 -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M27,51 C30.3,51 33,53.7 33,57 C33,60.3 30.3,63 27,63 C23.7,63 21,60.3 21,57 C21,53.7 23.7,51 27,51 Z" />
+        android:fillColor="#F6E8CB"
+        android:pathData="M33.8,68 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M65,37 C68.3,37 71,39.7 71,43 C71,46.3 68.3,49 65,49 C61.7,49 59,46.3 59,43 C59,39.7 61.7,37 65,37 Z" />
+        android:fillColor="#F6E8CB"
+        android:pathData="M51.8,52 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
+    <!-- 图钉 -->
+    <path
+        android:fillColor="#F6E8CB"
+        android:pathData="M60,14 C54,14 49.5,18.5 49.5,24.5 C49.5,32 60,42 60,42 C60,42 70.5,32 70.5,24.5 C70.5,18.5 66,14 60,14 Z" />
+    <path
+        android:fillColor="#CD5139"
+        android:pathData="M56,24.5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
 </vector>

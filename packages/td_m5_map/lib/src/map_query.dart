@@ -27,6 +27,8 @@ class MapQuery {
         [tripId]);
     final runId = current.isEmpty ? null : current.first['run_id'] as String;
     final routes = <MapRoute>[];
+    final routeStartUtc = <int?>[];
+    final routeEndUtc = <int?>[];
     if (runId != null) {
       for (final row in adb.rows(
           'SELECT * FROM segment WHERE analysis_run_id = ? ORDER BY start_utc, id',
@@ -43,6 +45,8 @@ class MapQuery {
                   if (viewport.contains(p)) p
               ];
         if (visible.isEmpty) continue;
+        routeStartUtc.add(dbInt(row['start_utc']));
+        routeEndUtc.add(dbInt(row['end_utc']));
         routes.add(MapRoute(
             featureId: 'segment:${row['id']}',
             segmentId: row['id'] as String,
@@ -52,6 +56,27 @@ class MapQuery {
             distanceMeters: dbDouble(row['distance']) ?? 0));
       }
     }
+
+    // 修②(10-04 真机反馈"路线绕开手动打卡点"):
+    // 以前路线折线只读 segment 表的 geometry,手动足迹只进 markers。
+    // 这里按足迹时间戳织入折线:落在某段起止时间内的,按时间比例插到
+    // 该段几何点之间;落在所有路段时间范围外的,接到时间最近的一端。
+    // 没有足迹时返回原 routes,纯分析路径输出一字不差。
+    final footprints = <_Footprint>[];
+    for (final row in adb.rows('''
+      SELECT id, lat, lng, start_utc FROM step
+      WHERE trip_id = ? AND status = 'confirmed' AND visibility = 'visible'
+        AND deleted_at IS NULL AND lat IS NOT NULL AND lng IS NOT NULL
+      ORDER BY start_utc, id
+    ''', [tripId])) {
+      final c = Coordinate(dbDouble(row['lat'])!, dbDouble(row['lng'])!);
+      if (viewport != null && !viewport.contains(c)) continue;
+      final atUtc = dbInt(row['start_utc']);
+      if (!(dateRange ?? const DateRange()).overlaps(atUtc, atUtc)) continue;
+      footprints.add(_Footprint(atUtc, c));
+    }
+    final displayRoutes =
+        _weaveManualFootprints(routes, routeStartUtc, routeEndUtc, footprints);
 
     final gaps = <MapGap>[];
     for (final row in adb.rows(
@@ -194,7 +219,7 @@ class MapQuery {
     return MapScene(
         tripId: tripId,
         revision: sceneRevision,
-        routes: routes,
+        routes: displayRoutes,
         gaps: gaps,
         markers: markers,
         baseMapState: baseMapAvailable ? 'available' : 'unavailable',
@@ -257,4 +282,125 @@ class MapQuery {
     final maxPoints = zoom >= 15 ? 1000 : (zoom >= 11 ? 400 : 120);
     return adaptiveSimplify(points, zoom: zoom, maxPoints: maxPoints);
   }
+}
+
+/// 手动足迹:与地图标记里的 step 足迹取同一批数据(时间戳+坐标)。
+class _Footprint {
+  final int? atUtc;
+  final Coordinate coordinate;
+  const _Footprint(this.atUtc, this.coordinate);
+}
+
+class _Insertion {
+  final int index;
+  final int atUtc;
+  final Coordinate coordinate;
+  const _Insertion(this.index, this.atUtc, this.coordinate);
+}
+
+/// 把手动足迹按时间戳织入路线折线。
+///
+/// 路段几何点本身不带时间戳,这里按路段起止时间在几何点上均匀分布做
+/// 线性时间假设。足迹落在某段起止时间内的,按时间比例插到该段几何点
+/// 之间;落在所有路段时间范围外的,接到时间最近的一端(段前/段后,或
+/// 两段之间时间缝隙里离得近的那一端)。
+/// 没有足迹(或足迹都无法定位时间)时直接返回原 routes,纯分析路径的
+/// 输出一字不差。
+List<MapRoute> _weaveManualFootprints(
+    List<MapRoute> routes,
+    List<int?> routeStarts,
+    List<int?> routeEnds,
+    List<_Footprint> footprints) {
+  if (footprints.isEmpty) return routes;
+  final usable = <int>[];
+  for (var i = 0; i < routes.length; i++) {
+    if (routeStarts[i] != null && routeEnds[i] != null) usable.add(i);
+  }
+  if (usable.isEmpty) return routes;
+
+  final perRoute = <int, List<_Insertion>>{};
+  void assign(int routeIdx, int index, _Footprint f) {
+    (perRoute[routeIdx] ??= [])
+        .add(_Insertion(index, f.atUtc!, f.coordinate));
+  }
+
+  final first = usable.first;
+  final last = usable.last;
+  for (final f in footprints) {
+    final t = f.atUtc;
+    if (t == null) continue;
+    int? hit;
+    for (final i in usable) {
+      if (t >= routeStarts[i]! && t <= routeEnds[i]!) {
+        hit = i;
+        break;
+      }
+    }
+    if (hit != null) {
+      final n = routes[hit].points.length;
+      final start = routeStarts[hit]!;
+      final end = routeEnds[hit]!;
+      final frac = end > start ? (t - start) / (end - start) : 0.0;
+      assign(hit, (frac * (n - 1)).round().clamp(0, n), f);
+      continue;
+    }
+    if (t < routeStarts[first]!) {
+      assign(first, 0, f);
+    } else if (t > routeEnds[last]!) {
+      assign(last, routes[last].points.length, f);
+    } else {
+      int? bestIdx;
+      var bestPos = 0;
+      var bestDist = 1 << 62;
+      for (var k = 0; k < usable.length - 1; k++) {
+        final a = usable[k];
+        final b = usable[k + 1];
+        final dEnd = t - routeEnds[a]!;
+        final dStart = routeStarts[b]! - t;
+        if (dEnd >= 0 && dEnd < bestDist) {
+          bestDist = dEnd;
+          bestIdx = a;
+          bestPos = routes[a].points.length;
+        }
+        if (dStart >= 0 && dStart < bestDist) {
+          bestDist = dStart;
+          bestIdx = b;
+          bestPos = 0;
+        }
+      }
+      if (bestIdx != null) assign(bestIdx, bestPos, f);
+    }
+  }
+  if (perRoute.isEmpty) return routes;
+
+  final out = List<MapRoute>.of(routes);
+  for (final entry in perRoute.entries) {
+    final insertions = entry.value
+      ..sort((a, b) => a.index != b.index
+          ? a.index.compareTo(b.index)
+          : a.atUtc.compareTo(b.atUtc));
+    final src = routes[entry.key].points;
+    final merged = <Coordinate>[];
+    var cursor = 0;
+    for (final x in insertions) {
+      while (cursor < x.index && cursor < src.length) {
+        merged.add(src[cursor]);
+        cursor++;
+      }
+      merged.add(x.coordinate);
+    }
+    while (cursor < src.length) {
+      merged.add(src[cursor]);
+      cursor++;
+    }
+    final r = routes[entry.key];
+    out[entry.key] = MapRoute(
+        featureId: r.featureId,
+        segmentId: r.segmentId,
+        points: merged,
+        estimated: r.estimated,
+        mode: r.mode,
+        distanceMeters: r.distanceMeters);
+  }
+  return out;
 }

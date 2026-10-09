@@ -154,24 +154,9 @@ class _RoutePainter extends CustomPainter {
         canvas.drawCircle(
             point, 22, Paint()..color = color.withValues(alpha: .18));
       }
-      canvas.drawCircle(point, kind == MapFeatureKind.step ? 13 : 10,
-          Paint()..color = colors.surface);
-      canvas.drawCircle(
-          point, kind == MapFeatureKind.step ? 10 : 7, Paint()..color = color);
-      if (kind == MapFeatureKind.stay || kind == MapFeatureKind.suggestion) {
-        canvas.drawCircle(point, 3, Paint()..color = colors.surface);
-      }
-      if (kind == MapFeatureKind.step) {
-        canvas.drawPath(
-            Path()
-              ..moveTo(point.dx - 4, point.dy)
-              ..lineTo(point.dx - 1, point.dy + 3)
-              ..lineTo(point.dx + 4, point.dy - 3),
-            Paint()
-              ..color = colors.surface
-              ..strokeWidth = 2
-              ..style = PaintingStyle.stroke);
-      }
+      // 10-04 真机反馈③:圆点换成上圆下尖的小图钉,尖端落在坐标上,番茄红,
+      // 保持小尺寸;livePoint 的 22px 半透明光晕保留不动。
+      _drawTeardropPin(canvas, point, kind == MapFeatureKind.step);
       if (group.members.length > 1) {
         final center = point + const Offset(13, -14);
         canvas.drawCircle(center, 11, Paint()..color = colors.onSurface);
@@ -188,6 +173,44 @@ class _RoutePainter extends CustomPainter {
           ..layout();
         label.paint(canvas, center - Offset(label.width / 2, label.height / 2));
       }
+    }
+  }
+
+  /// 上圆下尖的水滴图钉:尖端精确落在 [tip](坐标点)上,圆部半径与之前的
+  /// 圆点标记相当,保持小尺寸。番茄红填充 + 纸面白描边,与手账风配色协调。
+  void _drawTeardropPin(Canvas canvas, Offset tip, bool big) {
+    final radius = big ? 10.0 : 8.0;
+    final tipLen = radius;
+    const fill = Color(0xFFFF6347); // 番茄红
+    Path pinPath(double r, double t) {
+      final c = Offset(tip.dx, tip.dy - t - r);
+      final d = r + t;
+      final phi = math.acos(r / d);
+      final startAngle = math.pi / 2 - phi;
+      return Path()
+        ..moveTo(c.dx + r * math.sin(phi), c.dy + r * math.cos(phi))
+        ..arcTo(Rect.fromCircle(center: c, radius: r), startAngle,
+            -(2 * math.pi - 2 * phi), false)
+        ..lineTo(tip.dx, tip.dy)
+        ..close();
+    }
+    // 纸面白底边:放大一圈先画,尖端仍压在原坐标上。
+    canvas.drawPath(pinPath(radius + 2, tipLen + 2), Paint()..color = colors.surface);
+    canvas.drawPath(pinPath(radius, tipLen), Paint()..color = fill);
+    // 圆部中央的白色小标记:沿用之前的种类区分(step=对勾,其余=白点)。
+    final center = Offset(tip.dx, tip.dy - tipLen - radius);
+    if (big) {
+      canvas.drawPath(
+          Path()
+            ..moveTo(center.dx - 4, center.dy)
+            ..lineTo(center.dx - 1, center.dy + 3)
+            ..lineTo(center.dx + 4, center.dy - 3),
+          Paint()
+            ..color = colors.surface
+            ..strokeWidth = 2
+            ..style = PaintingStyle.stroke);
+    } else {
+      canvas.drawCircle(center, 3, Paint()..color = colors.surface);
     }
   }
 

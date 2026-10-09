@@ -14,6 +14,10 @@ class MutableLocation implements LocationAdapter {
 
   @override
   Future<LocationPermissionStatus> permissionStatus() async => status;
+
+  /// 测试假实现不支持后台权限,前台记录照常进行。
+  @override
+  Future<bool> requestBackgroundPermission() async => false;
 }
 
 class FakeCollector implements NativeCollector {

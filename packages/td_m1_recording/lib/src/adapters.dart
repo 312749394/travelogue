@@ -9,6 +9,12 @@ enum LocationPermissionStatus { granted, denied, restricted }
 /// 定位权限与系统能力查询(M1 文档 §5:开始前校验权限)。
 abstract class LocationAdapter {
   Future<LocationPermissionStatus> permissionStatus();
+
+  /// 分步申请后台定位权限,返回是否获得。仅在已拿到前台权限后调用
+  /// (Android 11+/iOS 要求第二次请求才出现"始终允许"选项)。
+  /// 默认实现表示该平台不支持后台权限,始终返回 false;
+  /// 调用方不得用返回值阻断前台记录,仅影响息屏/后台期间的取点。
+  Future<bool> requestBackgroundPermission() async => false;
 }
 
 /// 采样配置。mode 为采样策略标识(如 'balanced'),随会话落盘。

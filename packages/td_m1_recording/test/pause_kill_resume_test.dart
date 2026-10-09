@@ -19,6 +19,10 @@ class FakeLocation implements LocationAdapter {
   @override
   Future<LocationPermissionStatus> permissionStatus() async =>
       LocationPermissionStatus.granted;
+
+  /// 测试假实现不支持后台权限,前台记录照常进行。
+  @override
+  Future<bool> requestBackgroundPermission() async => false;
 }
 
 /// 可控原生采集器:kill() 后 statusOf 返回 null,模拟进程被杀后原生会话消失。

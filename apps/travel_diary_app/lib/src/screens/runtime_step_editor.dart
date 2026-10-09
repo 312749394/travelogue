@@ -155,26 +155,42 @@ class _RuntimeStepEditorState extends State<RuntimeStepEditor> {
                 ),
               ],
               const SizedBox(height: AppSpace.lg),
-              TextField(
-                controller: _title,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                decoration: const InputDecoration(
-                  hintText: '足迹标题',
-                  filled: false,
-                  border: InputBorder.none,
+              // 设计稿：横线纸卡输入区，占位"写下这一刻…"。
+              JournalCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.md,
+                  vertical: AppSpace.sm,
                 ),
-              ),
-              TextField(
-                controller: _body,
-                minLines: 5,
-                maxLines: null,
-                style: Theme.of(context).textTheme.bodyLarge,
-                decoration: const InputDecoration(
-                  hintText: '写下这里发生的故事…',
-                  filled: false,
-                  border: InputBorder.none,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _title,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                      decoration: const InputDecoration(
+                        hintText: '足迹标题',
+                        filled: false,
+                        border: InputBorder.none,
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.border,
+                    ),
+                    TextField(
+                      controller: _body,
+                      minLines: 5,
+                      maxLines: null,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                      decoration: const InputDecoration(
+                        hintText: '写下这一刻…',
+                        filled: false,
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

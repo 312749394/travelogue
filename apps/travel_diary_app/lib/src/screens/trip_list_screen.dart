@@ -176,6 +176,27 @@ class _RuntimeTripList extends StatefulWidget {
 class _RuntimeTripListState extends State<_RuntimeTripList> {
   bool _showAllHistory = false;
 
+  /// 各旅行的足迹/照片计数（设计稿统计行"X天 · X足迹 · X照片"用）。
+  /// 一次 GROUP BY 查全量，不逐旅行查询。
+  Map<String, int> _stepCounts = const {};
+  Map<String, int> _photoCounts = const {};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final db = AppScope.of(context).database.db;
+    _stepCounts = {
+      for (final row in db.select(
+          'SELECT trip_id AS t, COUNT(*) AS c FROM step GROUP BY trip_id'))
+        (row['t'] as String): (row['c'] as int),
+    };
+    _photoCounts = {
+      for (final row in db.select(
+          'SELECT trip_id AS t, COUNT(*) AS c FROM media_asset GROUP BY trip_id'))
+        (row['t'] as String): (row['c'] as int),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final runtime = AppScope.of(context);
@@ -196,16 +217,54 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                 ),
                 sliver: SliverList.list(
                   children: [
-                    ScreenHeader(
-                      title: '旅行',
-                      subtitle: '把走过的地方，慢慢写成故事。',
-                      showBack: false,
-                      actions: [
-                        IconButton(
-                          tooltip: '设置与数据',
-                          onPressed: () =>
-                              Navigator.pushNamed(context, AppRoutes.settings),
-                          icon: Icon(Icons.settings_outlined, size: 28),
+                    // 手账风顶部：衬线大标题"旅行手账"居中，右上陶土红圆形新建按钮。
+                    // 设置入口保留在新建按钮左侧（B稿"右上角只保留设置"已由手账稿的新建按钮取代，
+                    // 设置仍需可达，故并排放置）。
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Text(
+                          '旅行手账',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'JournalSerif',
+                            fontSize: 34,
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            IconButton(
+                              tooltip: '设置与数据',
+                              onPressed: () => Navigator.pushNamed(
+                                  context, AppRoutes.settings),
+                              icon: Icon(Icons.settings_outlined, size: 26),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            const SizedBox(width: AppSpace.xs),
+                            Material(
+                              color:
+                                  Theme.of(context).colorScheme.primary,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: widget.busy ? null : widget.onCreate,
+                                child: const SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    color: Colors.white,
+                                    size: 28,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -226,9 +285,15 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                             hasFirstFix: trip.recordingState == 'recording' &&
                                 runtime.hasFirstFixForTrip(trip.id),
                             locationWarning: runtime.locationWarning,
+                            stepCount: _stepCounts[trip.id] ?? 0,
+                            photoCount: _photoCounts[trip.id] ?? 0,
                             onOpen: () => widget.onOpen(trip.id),
                           ),
-                          const SizedBox(height: AppSpace.md),
+                          // 设计稿：卡片之间用手绘波浪线分隔。
+                          const WavyDivider(
+                            margin: EdgeInsets.symmetric(
+                                vertical: AppSpace.md),
+                          ),
                         ],
                       ],
                       if (history.isNotEmpty) ...[
@@ -259,9 +324,14 @@ class _RuntimeTripListState extends State<_RuntimeTripList> {
                             in _showAllHistory ? history : history.take(2)) ...[
                           _HistoryLiveCard(
                             trip: trip,
+                            stepCount: _stepCounts[trip.id] ?? 0,
+                            photoCount: _photoCounts[trip.id] ?? 0,
                             onOpen: () => widget.onOpen(trip.id),
                           ),
-                          const SizedBox(height: AppSpace.sm),
+                          const WavyDivider(
+                            margin: EdgeInsets.symmetric(
+                                vertical: AppSpace.sm),
+                          ),
                         ],
                       ],
                     ],
@@ -333,11 +403,15 @@ class _LiveTripCard extends StatelessWidget {
   final TripSummary trip;
   final bool hasFirstFix;
   final String? locationWarning;
+  final int stepCount;
+  final int photoCount;
   final VoidCallback onOpen;
   const _LiveTripCard({
     required this.trip,
     required this.hasFirstFix,
     required this.locationWarning,
+    required this.stepCount,
+    required this.photoCount,
     required this.onOpen,
   });
 
@@ -385,25 +459,36 @@ class _LiveTripCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        trip.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'JournalSerif',
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              trip.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'JournalSerif',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          // 设计稿：卡片右上圆形日期印章。
+                          StampDate(
+                            text: _sealDate(trip),
+                            diameter: 56,
+                            seed: trip.id.hashCode,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpace.xs),
-                      Text(
-                        _tripDates(trip),
-                        maxLines: 2,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                      // 设计稿统计行：X天 · X足迹 · X照片。
+                      _TripStatsRow(
+                        days: _tripDays(trip),
+                        steps: stepCount,
+                        photos: photoCount,
                       ),
                       const SizedBox(height: AppSpace.sm),
                       StatusPill(status, tone: tone, icon: icon),
@@ -417,6 +502,75 @@ class _LiveTripCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 设计稿统计行："🗓 2天 · 8足迹 · 📷 24照片"。
+class _TripStatsRow extends StatelessWidget {
+  final int days;
+  final int steps;
+  final int photos;
+  const _TripStatsRow({
+    required this.days,
+    required this.steps,
+    required this.photos,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 13,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final iconColor = Theme.of(context).colorScheme.primary;
+    Widget item(IconData icon, String text) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: iconColor),
+            const SizedBox(width: 4),
+            Text(text, style: style, softWrap: false),
+          ],
+        );
+    // 单行不折行：空间不足时整体等比缩小，保证设计稿"X天 · X足迹 · X照片"一行。
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          item(Icons.calendar_month_outlined, '$days天'),
+          const SizedBox(width: AppSpace.sm),
+          Text('·', style: style),
+          const SizedBox(width: AppSpace.sm),
+          item(Icons.route_rounded, '$steps足迹'),
+          const SizedBox(width: AppSpace.sm),
+          Text('·', style: style),
+          const SizedBox(width: AppSpace.sm),
+          item(Icons.photo_camera_outlined, '$photos照片'),
+        ],
+      ),
+    );
+  }
+}
+
+/// 印章日期文字："10月2日"。
+String _sealDate(TripSummary trip) {
+  final start = trip.actualStartUtc ?? trip.plannedStartUtc;
+  if (start == null) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(start).toLocal();
+  return '${d.month}月${d.day}日';
+}
+
+/// 旅行天数（起止日期差+1，不足1天按1天）。
+int _tripDays(TripSummary trip) {
+  final start = trip.actualStartUtc ?? trip.plannedStartUtc;
+  if (start == null) return 1;
+  final s = DateTime.fromMillisecondsSinceEpoch(start);
+  final end = trip.actualEndUtc ?? trip.plannedEndUtc;
+  final e = end == null
+      ? DateTime.now()
+      : DateTime.fromMillisecondsSinceEpoch(end);
+  final days = e.difference(s).inDays + 1;
+  return days < 1 ? 1 : days;
 }
 
 class _TripCoverImage extends StatelessWidget {
@@ -449,8 +603,15 @@ class _TripCoverImage extends StatelessWidget {
 
 class _HistoryLiveCard extends StatelessWidget {
   final TripSummary trip;
+  final int stepCount;
+  final int photoCount;
   final VoidCallback onOpen;
-  const _HistoryLiveCard({required this.trip, required this.onOpen});
+  const _HistoryLiveCard({
+    required this.trip,
+    required this.stepCount,
+    required this.photoCount,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -460,6 +621,7 @@ class _HistoryLiveCard extends StatelessWidget {
           onTap: onOpen,
           padding: const EdgeInsets.all(AppSpace.md),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               PolaroidPhoto(
                 seed: trip.id.hashCode,
@@ -473,25 +635,35 @@ class _HistoryLiveCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      trip.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JournalSerif',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            trip.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'JournalSerif',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        // 设计稿：卡片右上圆形日期印章。
+                        StampDate(
+                          text: _sealDate(trip),
+                          diameter: 48,
+                          seed: trip.id.hashCode,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpace.xxs),
-                    Text(
-                      _tripDates(trip),
-                      maxLines: 2,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    _TripStatsRow(
+                      days: _tripDays(trip),
+                      steps: stepCount,
+                      photos: photoCount,
                     ),
                   ],
                 ),
@@ -647,22 +819,4 @@ class _HistoryTripCard extends StatelessWidget {
       ),
     );
   }
-}
-
-String _tripDates(TripSummary trip) {
-  final start = trip.actualStartUtc ?? trip.plannedStartUtc;
-  if (start == null) return '尚未记录日期';
-  final first = DateTime.fromMillisecondsSinceEpoch(start).toLocal();
-  final end = trip.actualEndUtc ?? trip.plannedEndUtc;
-  if (end == null) return '${first.year}年${first.month}月${first.day}日开始';
-  final last = DateTime.fromMillisecondsSinceEpoch(end).toLocal();
-  if (first.year == last.year &&
-      first.month == last.month &&
-      first.day == last.day) {
-    return '${first.year}年${first.month}月${first.day}日';
-  }
-  final endLabel = first.year == last.year
-      ? '${last.month}月${last.day}日'
-      : '${last.year}年${last.month}月${last.day}日';
-  return '${first.year}年${first.month}月${first.day}日—$endLabel';
 }

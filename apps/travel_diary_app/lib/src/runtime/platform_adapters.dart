@@ -64,6 +64,28 @@ class FlutterLocationAdapter implements LocationAdapter {
     );
     return result;
   }
+
+  /// 分步申请后台定位权限。Android 11 起系统禁止在一次请求里同时拿
+  /// 前台和后台定位:必须先获得前台权限,第二次发起请求才会出现
+  /// "始终允许"选项;iOS 同理。此方法只在前台权限已获批后调用。
+  ///
+  /// 用户拒绝(或系统不支持)时返回 false;调用方不得因此阻断前台记录,
+  /// 仅影响息屏/后台期间的定位点采集。结果记入诊断日志。
+  @override
+  Future<bool> requestBackgroundPermission() async {
+    if (await Geolocator.checkPermission() == LocationPermission.always) {
+      return true;
+    }
+    final value = await Geolocator.requestPermission();
+    final granted = value == LocationPermission.always;
+    DiagnosticLog.instance.record(
+      DiagnosticEvent.permissionChecked,
+      reason: granted
+          ? DiagnosticReason.permissionGranted
+          : DiagnosticReason.permissionDenied,
+    );
+    return granted;
+  }
 }
 
 typedef PositionSink = Future<void> Function(String token, Position position);

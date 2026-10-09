@@ -97,6 +97,11 @@ class RecordingFlow {
     // 权限校验(经 LocationAdapter)。被拒:落盘 blocked + 原因,不调原生。
     final perm = await location.permissionStatus();
     final granted = perm == LocationPermissionStatus.granted;
+    if (granted) {
+      // 后台权限分步申请(Android 11+/iOS 要求先拿前台权限,第二次请求
+      // 才出现"始终允许")。用户拒绝也不阻断前台记录,仅影响息屏/后台取点。
+      await location.requestBackgroundPermission();
+    }
     final blockedReason = granted ? null : 'permission:${perm.name}';
     final ts = now();
 

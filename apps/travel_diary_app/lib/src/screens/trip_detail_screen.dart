@@ -3,14 +3,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:td_m1_recording/td_m1_recording.dart';
 import 'package:td_m4_journal/td_m4_journal.dart';
+import 'package:td_m5_map/td_m5_map.dart';
 
 import '../app.dart';
 import '../runtime/app_scope.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_components.dart';
-import '../widgets/media_thumbnail.dart';
 import '../widgets/online_route_map.dart';
+import '../widgets/media_thumbnail.dart';
 import '../widgets/journal/journal.dart';
 
 class TripDetailScreen extends StatelessWidget {
@@ -182,12 +184,10 @@ class _RuntimeTripDetail extends StatelessWidget {
                       const LinearProgressIndicator(),
                     ],
                     const SizedBox(height: AppSpace.lg),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      child: OnlineRouteMap(
-                        scene: runtime.selectedMapScene,
-                        height: 220,
-                      ),
+                    // 设计稿：地图卡右上贴和纸胶带，下方路线统计行。
+                    _MapCardWithStats(
+                      trip: detail.trip,
+                      scene: runtime.selectedMapScene,
                     ),
                     const SizedBox(height: AppSpace.lg),
                     if (timeline.isEmpty)
@@ -299,6 +299,76 @@ class _RuntimeTripDetail extends StatelessWidget {
     final date = DateTime.fromMillisecondsSinceEpoch(startedAt).toLocal();
     return '${date.year}年${date.month}月${date.day}日开始';
   }
+}
+
+/// 设计稿地图卡：圆角地图右上贴和纸胶带，下方路线统计行
+/// "行程路线 · 约12.5km · 2天"。
+class _MapCardWithStats extends StatelessWidget {
+  final Trip trip;
+  final MapScene scene;
+  const _MapCardWithStats({required this.trip, required this.scene});
+
+  @override
+  Widget build(BuildContext context) {
+    double meters = 0;
+    for (final route in scene.routes) {
+      meters += route.distanceMeters;
+    }
+    final distance = meters < 1000
+        ? '约${meters.round()}m'
+        : '约${(meters / 1000).toStringAsFixed(1)}km';
+    final days = _tripDays(trip);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: OnlineRouteMap(scene: scene, height: 220),
+            ),
+            // 和纸胶带贴在地图卡右上角。
+            const Positioned(
+              top: 10,
+              right: 14,
+              child: WashiTape(dots: true),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.route_rounded,
+              size: 14,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '行程路线 · $distance · $days天',
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 旅行天数（起止日期差+1，不足1天按1天）。
+int _tripDays(Trip trip) {
+  final start = trip.actualStartUtc ?? trip.plannedStartUtc;
+  if (start == null) return 1;
+  final s = DateTime.fromMillisecondsSinceEpoch(start);
+  final end = trip.actualEndUtc ?? trip.plannedEndUtc;
+  final e =
+      end == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(end);
+  final days = e.difference(s).inDays + 1;
+  return days < 1 ? 1 : days;
 }
 
 /// 手账时间线:左侧陶土金虚线纵轴,日期印章压在纵轴上,右侧足迹卡片。
@@ -450,6 +520,46 @@ class _EmptyTimeline extends StatelessWidget {
       );
 }
 
+/// 设计稿地点小标签："📍 嵊州·老街"式胶囊。
+class _PlaceChip extends StatelessWidget {
+  final String place;
+  const _PlaceChip({required this.place});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.location_on_rounded,
+            size: 14,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              place,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RuntimeTimelineItem extends StatelessWidget {
   final TimelineItem item;
   final VoidCallback onOpen;
@@ -470,6 +580,7 @@ class _RuntimeTimelineItem extends StatelessWidget {
     final body = step.body?.isNotEmpty == true
         ? step.body!
         : (step.placeNameSnapshot ?? step.localDate);
+    final place = step.placeNameSnapshot;
     return Semantics(
       button: true,
       label: '打开足迹：$title',
@@ -479,6 +590,12 @@ class _RuntimeTimelineItem extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // 设计稿：地点显示为"📍 嵊州·老街"式小标签。
+            if (place != null && place.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: _PlaceChip(place: place),
+              ),
             if (imageId != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpace.sm),

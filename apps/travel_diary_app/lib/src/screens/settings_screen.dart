@@ -85,6 +85,23 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: AppSpace.md),
                 const LinearProgressIndicator(),
               ],
+              // 设计稿：底部版本号 + 和纸胶带装饰。
+              const SizedBox(height: AppSpace.xxl),
+              Center(
+                child: Column(
+                  children: [
+                    WashiTape(dots: true),
+                    SizedBox(height: AppSpace.sm),
+                    Text(
+                      'v0.1.0',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

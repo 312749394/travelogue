@@ -43,6 +43,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-debug-apk
+          retention-days: 7
           path: apps/travel_diary_app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 

@@ -47,6 +47,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-debug-apk-x64
+          retention-days: 7
           path: /tmp/app-debug-x64.apk
           if-no-files-found: error
 
@@ -86,6 +87,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: smoke-test-results
+          retention-days: 7
           path: |
             screenshot_launch.png
             screenshot_25s.png

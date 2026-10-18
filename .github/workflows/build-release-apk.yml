@@ -74,6 +74,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: travel-diary-release-apk
+          retention-days: 7
           path: |
             apps/travel_diary_app/build/app/outputs/flutter-apk/app-release.apk
             apps/travel_diary_app/build/app/outputs/flutter-apk/apk-report.json
